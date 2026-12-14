@@ -1,0 +1,42 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"30m1h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "A does not enforce component order",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once."
+   },
+   {
+    "args_json": "[\"1H\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "3600",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "uppercase hours",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"1h30\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "raises test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   }
+  ]
+ }
+}

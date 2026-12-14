@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"1h1m1s1s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "raises test",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once."
+   }
+  ]
+ }
+}

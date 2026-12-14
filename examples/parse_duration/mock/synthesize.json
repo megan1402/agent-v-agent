@@ -1,0 +1,24 @@
+{
+ "response": {
+  "decision": "repair",
+  "based_on": [
+   "Candidate A"
+  ],
+  "code_file": "synth.py",
+  "explanation": "anchored regex enforces h, m, s order; lower-case units; empty string invalid",
+  "addressed_failures": [
+   "F1",
+   "F2"
+  ],
+  "root_causes": [
+   {
+    "description": "component order (h, m, s) was not enforced",
+    "fix": "anchored regex",
+    "failure_labels": [
+     "F1",
+     "F2"
+    ]
+   }
+  ]
+ }
+}

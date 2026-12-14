@@ -1,0 +1,173 @@
+{
+ "by_spec_version": {
+  "1": {
+   "list_key": "verdicts",
+   "label_key": "test_label",
+   "default": {
+    "verdict": "accepted",
+    "confidence": "high",
+    "reasoning": "the specification establishes this result",
+    "spec_reference": "Strings that do not follow this format are invalid and raise ValueError.",
+    "question_for_user": "",
+    "answer_options": []
+   },
+   "rules": [
+    {
+     "match": {
+      "args": [
+       ""
+      ],
+      "oracle": {
+       "kind": "raises"
+      }
+     },
+     "reply": {
+      "verdict": "ambiguous",
+      "confidence": "med",
+      "reasoning": "the specification does not say",
+      "spec_reference": "",
+      "question_for_user": "What should parse_duration return for the empty string?",
+      "answer_options": [
+       "Raise ValueError",
+       "Return 0"
+      ]
+     }
+    },
+    {
+     "match": {
+      "args": [
+       ""
+      ],
+      "oracle": {
+       "kind": "exact"
+      }
+     },
+     "reply": {
+      "verdict": "ambiguous",
+      "confidence": "med",
+      "reasoning": "the specification does not say",
+      "spec_reference": "",
+      "question_for_user": "What should parse_duration return for the empty string?",
+      "answer_options": [
+       "Raise ValueError",
+       "Return 0"
+      ]
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "1H"
+      ]
+     },
+     "reply": {
+      "verdict": "ambiguous",
+      "confidence": "med",
+      "reasoning": "the specification does not say",
+      "spec_reference": "",
+      "question_for_user": "Are uppercase unit letters (e.g. '1H') accepted?",
+      "answer_options": [
+       "Accept uppercase units (case-insensitive)",
+       "Reject uppercase units: raise ValueError"
+      ]
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "90m"
+      ]
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "90 minutes is 5400 seconds, not 5000",
+      "spec_reference": "Each component is a non-negative integer written in decimal digits",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    }
+   ]
+  },
+  "default": {
+   "list_key": "verdicts",
+   "label_key": "test_label",
+   "default": {
+    "verdict": "accepted",
+    "confidence": "high",
+    "reasoning": "the specification establishes this result",
+    "spec_reference": "Strings that do not follow this format are invalid and raise ValueError.",
+    "question_for_user": "",
+    "answer_options": []
+   },
+   "rules": [
+    {
+     "match": {
+      "args": [
+       ""
+      ],
+      "oracle": {
+       "kind": "raises"
+      }
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "clarified: empty raises",
+      "spec_reference": "",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       ""
+      ],
+      "oracle": {
+       "kind": "exact"
+      }
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "clarified: empty raises",
+      "spec_reference": "",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "1H"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "clarified: case-insensitive units",
+      "spec_reference": "",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "90m"
+      ]
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "90 minutes is 5400 seconds, not 5000",
+      "spec_reference": "Each component is a non-negative integer written in decimal digits",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    }
+   ]
+  }
+ }
+}

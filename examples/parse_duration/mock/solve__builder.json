@@ -1,0 +1,11 @@
+{
+ "response": {
+  "code_file": "builder_r0.py",
+  "approach": "regex tokenizer, sum components",
+  "assumptions": [
+   "empty string is invalid"
+  ],
+  "complexity_time": "O(n)",
+  "complexity_space": "O(n)"
+ }
+}

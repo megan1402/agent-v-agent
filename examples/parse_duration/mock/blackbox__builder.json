@@ -1,0 +1,138 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"1h30m\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "5400",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "1h30m"
+   },
+   {
+    "args_json": "[\"2h15m10s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "8110",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once."
+   },
+   {
+    "args_json": "[\"59s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "59",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"0m\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "0",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   },
+   {
+    "args_json": "[\"\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "empty string has no components",
+    "spec_reference": "Strings that do not follow this format are invalid and raise ValueError."
+   },
+   {
+    "args_json": "[null]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "TypeError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "non-string input",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"1h1h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once."
+   },
+   {
+    "args_json": "[\"5x\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Strings that do not follow this format are invalid and raise ValueError."
+   },
+   {
+    "args_json": "[\"h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   },
+   {
+    "args_json": "[\"100h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "probe",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "large hour count",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"1h\"",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "1",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "malformed on purpose",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

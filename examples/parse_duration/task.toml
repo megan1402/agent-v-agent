@@ -1,0 +1,42 @@
+# Deliberately underspecified: the empty string, surrounding whitespace and uppercase units are
+# not settled by the description (the mock fixtures seed questions about them).
+task_id = "parse_duration"
+title = "Parse a compact duration string"
+function_name = "parse_duration"
+signature = "def parse_duration(s: str) -> int"
+description = """
+Parse a compact duration string such as "1h30m" and return the total number of seconds.
+
+A duration is a sequence of components. Each component is a non-negative integer written in decimal
+digits, immediately followed by a unit letter: "h" (hours), "m" (minutes) or "s" (seconds).
+Components appear in the order h, m, s, and each unit appears at most once.
+Strings that do not follow this format are invalid and raise ValueError.
+"""
+input_requirements = "s is a str."
+output_requirements = "The total number of seconds, as an int."
+constraints = ["Use only the Python standard library."]
+input_validator = '''
+def validator(input):
+    args, kwargs = input["args"], input["kwargs"]
+    return len(args) == 1 and not kwargs and isinstance(args[0], str)
+'''
+
+[[trusted_tests]]
+args = ["1h30m"]
+expect = 5400
+
+[[trusted_tests]]
+args = ["45s"]
+expect = 45
+
+[[trusted_tests]]
+args = ["2h"]
+expect = 7200
+
+[[trusted_tests]]
+args = ["1h1m1s"]
+expect = 3661
+
+[[trusted_tests]]
+args = ["abc"]
+raises = "ValueError"

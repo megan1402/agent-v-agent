@@ -1,0 +1,81 @@
+# agent-v-agent configuration. Environment overrides:
+#   AVA_MODEL            -> model for every role
+#   AVA_MODEL_<ROLE>     -> model for one role, e.g. AVA_MODEL_SKEPTIC, AVA_MODEL_ADJUDICATOR
+#   AVA_RUNS_DIR         -> where run folders are written (default: ./runs)
+
+[run]
+default_agents = ["builder", "skeptic"]
+concurrency = 4            # max concurrent sandbox executions AND concurrent LLM calls
+llm_batch_size = 12        # tests per adjudication call
+
+[budget]
+max_cost_usd = 2.00
+max_total_tokens = 1_500_000
+max_repair_iterations = 3
+
+[execution]
+timeout_ms = 2000          # per test, unless the task sets performance.max_ms_per_call
+mem_mb = 192               # per child process (container gets 256m)
+recursion_limit = 3000
+
+# --- Agents --------------------------------------------------------------------------------
+# name (table key) = identity; role = prompt priorities; provider/model/inference are separate.
+# CONFIRM THE MODEL ID: "claude-opus-5-5" is a placeholder default; check it is valid and
+# available to your account before a real run (ava validates it with one tiny call first).
+
+[agents.builder]
+role = "builder"
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_tokens = 12000
+[agents.builder.inference]
+effort = "low"
+
+[agents.skeptic]
+role = "skeptic"
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_tokens = 12000
+[agents.skeptic.inference]
+effort = "low"
+
+[agents.optimizer]
+enabled = false
+role = "optimizer"
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_tokens = 12000
+[agents.optimizer.inference]
+effort = "low"
+
+[adjudicator]
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_tokens = 12000
+[adjudicator.inference]
+effort = "medium"
+
+[synthesizer]
+provider = "anthropic"
+model = "claude-opus-5-5"
+max_tokens = 16000
+[synthesizer.inference]
+effort = "medium"
+
+# --- Prices (USD per million tokens). VERIFY CURRENT PRICES before relying on cost figures. --
+# A model without an entry here is refused for real calls.
+[prices."claude-opus-5-5"]
+input_per_mtok = 4.00
+output_per_mtok = 20.00
+
+[prices."claude-sonnet-5-5"]
+input_per_mtok = 2.00
+output_per_mtok = 10.00
+
+[prices."claude-haiku-5-5"]
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+
+[prices.mock]
+input_per_mtok = 1.00
+output_per_mtok = 5.00

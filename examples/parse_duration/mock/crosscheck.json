@@ -1,0 +1,29 @@
+{
+ "list_key": "results",
+ "label_key": "test_label",
+ "default": {
+  "determinable": false,
+  "expected_kind": "unknown",
+  "expected_json": "",
+  "exception": "",
+  "reasoning": "derived independently from the specification",
+  "spec_reference": ""
+ },
+ "rules": [
+  {
+   "match": {
+    "args": [
+     "30m1h"
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "Components appear in the order h, m, s, and each unit appears at most once.",
+    "spec_reference": ""
+   }
+  }
+ ]
+}

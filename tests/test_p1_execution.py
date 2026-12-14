@@ -285,15 +285,41 @@ def test_fork_bomb_docker() -> None:
 
 
 @pytest.mark.skipif(not DOCKER_OK, reason=f"Docker daemon unavailable: {DOCKER_REASON[:120]}")
-def test_docker_network_none_even_without_guard() -> None:
-    # Raw syscall-level check: /proc/net shows no non-loopback interface inside the container.
-    code = """
-    def f(x):
-        return sorted(line.split(":")[0].strip() for line in open("/proc/net/dev").readlines()[2:])
-    """
-    res = run("docker", code, [tc([1], ExactOracle(value=["lo"]))])
-    # the guard blocks reading /proc; either way no network interface is reachable
-    assert res[0].status in (ExecStatus.PASSED, ExecStatus.UNEXPECTED_EXCEPTION)
+def test_docker_container_restrictions_without_audit_hook(tmp_path: Path) -> None:
+    """Same `docker run` flags as the runner, but a raw script instead of the harness: proves the container
+    itself (not the audit hook) blocks network, root-fs writes, privilege and env leakage."""
+    import subprocess
+
+    from ava.execution.results import make_workspace
+
+    ws = make_workspace(cand("def f(x):\n    return x\n"), [tc([1], ExactOracle(value=1))])
+    probe = textwrap.dedent("""
+        import json, os, socket
+        out = {}
+        try:
+            socket.create_connection(("1.1.1.1", 53), timeout=2); out["net"] = "open"
+        except OSError as e:
+            out["net"] = "blocked"
+        try:
+            open("/etc/pwned", "w"); out["rootfs"] = "writable"
+        except OSError:
+            out["rootfs"] = "read-only"
+        try:
+            open("/ava/candidate.py", "a"); out["mount"] = "writable"
+        except OSError:
+            out["mount"] = "read-only"
+        out["uid"] = os.getuid()
+        out["leaked"] = sorted(k for k, v in os.environ.items() if "ANTHROPIC" in k or "sk-should-not" in v)
+        print(json.dumps(out))
+    """)
+    cmd = DockerRunner().command(ws, LIMITS, "f", "ava-probe-test")
+    cmd = cmd[: cmd.index("python")] + ["python", "-c", probe]
+    env = {**os.environ, "ANTHROPIC_API_KEY": "sk-should-not-leak"}
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, env=env)
+    assert proc.returncode == 0, proc.stderr
+    import json as _json
+    out = _json.loads(proc.stdout.strip().splitlines()[-1])
+    assert out == {"net": "blocked", "rootfs": "read-only", "mount": "read-only", "uid": 10001, "leaked": []}
 
 
 # --------------------------------------------------------------------------- runner selection / infra

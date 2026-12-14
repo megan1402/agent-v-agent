@@ -1,0 +1,42 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"0s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "probe",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "does A accept zero components?",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\" 5m \"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "probe",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "A strips whitespace",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"1h-\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "raises test",
+    "spec_reference": "Strings that do not follow this format are invalid and raise ValueError."
+   }
+  ]
+ }
+}

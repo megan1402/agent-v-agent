@@ -1,0 +1,126 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"1h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "\"3600\"",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "wrong output type on purpose",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"90m\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "5000",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "seeded wrong arithmetic",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "0",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "empty duration is zero",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"3h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "10800",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"1m1s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "61",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"12\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   },
+   {
+    "args_json": "[\"1.5h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   },
+   {
+    "args_json": "[\"-1h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "raises test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   },
+   {
+    "args_json": "[\"999999h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "3599996400",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"0001m\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "60",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "Each component is a non-negative integer written in decimal digits"
+   }
+  ]
+ }
+}

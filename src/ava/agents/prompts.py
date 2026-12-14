@@ -1,0 +1,311 @@
+"""LLM-facing output schemas and prompt builders.
+
+Arbitrary JSON values (arguments, expected outputs) travel as JSON *strings* (``args_json``,
+``expected_json``) so the schemas stay strict-mode compatible; they are parsed and validated here.
+"""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+from ava.models import (CheckerOracle, ExactOracle, Phase, ProbeOracle, PropertyOracle, RaisesOracle, TaskSpec,
+                        TestCase, TestInput, TestStatus)
+
+# --------------------------------------------------------------------------- schemas
+
+
+class SolveOut(BaseModel):
+    code: str
+    approach: str
+    assumptions: list[str]
+    complexity_time: str
+    complexity_space: str
+
+
+class GenTest(BaseModel):
+    args_json: str
+    kwargs_json: str
+    oracle_kind: Literal["exact", "raises", "property", "checker", "probe"]
+    expected_json: str
+    exception: str
+    property_name: str
+    property_param: str
+    target: str
+    rationale: str
+    spec_reference: str
+
+
+class TestsOut(BaseModel):
+    __test__ = False
+    tests: list[GenTest]
+
+
+class Verdict(BaseModel):
+    test_label: str
+    verdict: Literal["accepted", "rejected", "ambiguous"]
+    confidence: Literal["low", "med", "high"]
+    reasoning: str
+    spec_reference: str
+    question_for_user: str
+    answer_options: list[str]
+
+
+class AdjudicateOut(BaseModel):
+    verdicts: list[Verdict]
+
+
+class Investigation(BaseModel):
+    probe_label: str
+    resolution: Literal["test", "ambiguous", "unresolved"]
+    oracle_kind: Literal["exact", "raises", "property", "checker", "none"]
+    expected_json: str
+    exception: str
+    property_name: str
+    property_param: str
+    confidence: Literal["low", "med", "high"]
+    reasoning: str
+    spec_reference: str
+    question_for_user: str
+    answer_options: list[str]
+
+
+class InvestigateOut(BaseModel):
+    results: list[Investigation]
+
+
+class CrossCheck(BaseModel):
+    test_label: str
+    determinable: bool
+    expected_kind: Literal["exact", "raises", "valid", "invalid", "unknown"]
+    expected_json: str
+    exception: str
+    reasoning: str
+    spec_reference: str
+
+
+class CrossCheckOut(BaseModel):
+    results: list[CrossCheck]
+
+
+class Conflict(BaseModel):
+    test_label: str
+    conflict: bool
+    question: str
+    options: list[str]
+    spec_reference: str
+
+
+class ConflictOut(BaseModel):
+    conflicts: list[Conflict]
+
+
+class RootCause(BaseModel):
+    description: str
+    fix: str
+    failure_labels: list[str]
+
+
+class SynthOut(BaseModel):
+    decision: Literal["pick", "repair", "combine", "rewrite"]
+    based_on: list[str]
+    code: str
+    explanation: str
+    addressed_failures: list[str]
+    root_causes: list[RootCause]
+
+
+class RepairOut(BaseModel):
+    changed: bool
+    code: str
+    explanation: str
+    addressed_failures: list[str]
+    root_causes: list[RootCause]
+
+
+# --------------------------------------------------------------------------- conversion
+
+
+def _loads(text: str, default: Any) -> Any:
+    text = (text or "").strip()
+    return default if text == "" else json.loads(text)
+
+
+def build_oracle(kind: str, expected_json: str, exception: str, prop: str, param: str) -> Any:
+    """Build an oracle from LLM fields. Raises ValueError on malformed content."""
+    if kind == "exact":
+        if not (expected_json or "").strip():
+            raise ValueError("exact oracle without expected_json")
+        return ExactOracle(value=json.loads(expected_json))
+    if kind == "raises":
+        if not exception.isidentifier():
+            raise ValueError(f"invalid exception name {exception!r}")
+        return RaisesOracle(exception=exception)
+    if kind == "property":
+        return PropertyOracle(name=prop, param=float(param) if (param or "").strip() else None)
+    if kind == "checker":
+        return CheckerOracle()
+    if kind == "probe":
+        return ProbeOracle()
+    raise ValueError(f"unknown oracle kind {kind!r}")
+
+
+def to_testcase(gt: GenTest, author: str, phase: Phase, target: str | None, spec_version: int,
+                iteration: int) -> TestCase:
+    """Convert one generated test. Malformed tests are kept, marked for deterministic rejection."""
+    meta = dict(author=author, phase=phase, target_candidate=target, rationale=gt.rationale,
+                spec_reference=gt.spec_reference, spec_version=spec_version, created_iteration=iteration)
+    try:
+        args = _loads(gt.args_json, [])
+        kwargs = _loads(gt.kwargs_json, {})
+        if not isinstance(args, list) or not isinstance(kwargs, dict):
+            raise ValueError("args_json must be a JSON array and kwargs_json a JSON object")
+        oracle = build_oracle(gt.oracle_kind, gt.expected_json, gt.exception, gt.property_name, gt.property_param)
+        return TestCase(input=TestInput(args=args, kwargs=kwargs), oracle=oracle, **meta)
+    except (ValueError, TypeError) as e:  # pydantic ValidationError is a ValueError
+        raw = {"__malformed__": gt.model_dump()}
+        return TestCase(input=TestInput(args=[raw]), oracle=ProbeOracle(), status=TestStatus.PENDING,
+                        flags=[f"malformed: {str(e)[:200]}"], **meta)
+
+
+# --------------------------------------------------------------------------- rendering
+
+
+def render_spec(spec: TaskSpec) -> str:
+    """The specification as agents and adjudicators see it (trusted tests shown as examples)."""
+    lines = [f"# Task: {spec.title} (spec version {spec.version})", "", f"Signature: `{spec.signature}`", "",
+             spec.description.strip()]
+    if spec.input_requirements:
+        lines += ["", "## Input requirements", spec.input_requirements.strip()]
+    if spec.output_requirements:
+        lines += ["", "## Output requirements", spec.output_requirements.strip()]
+    if spec.constraints:
+        lines += ["", "## Constraints"] + [f"- {c}" for c in spec.constraints]
+    if spec.performance and spec.performance.max_ms_per_call:
+        lines += ["", f"## Performance\nEach call must finish within {spec.performance.max_ms_per_call} ms. "
+                  f"{spec.performance.notes}"]
+    if spec.float_tolerance:
+        lines += ["", f"Floating point results are compared with tolerance {spec.float_tolerance}."]
+    if spec.output_checker:
+        lines += ["", "Several outputs may be acceptable for some inputs; a trusted checker decides acceptability "
+                  "(use oracle_kind=\"checker\" for such tests instead of a single exact value)."]
+    answered = [c for c in spec.clarifications if c.answer]
+    if answered:
+        lines += ["", "## Clarifications from the task author (binding)"]
+        lines += [f"- Q: {c.question}\n  A: {c.answer}" for c in answered]
+    if spec.trusted_tests:
+        lines += ["", "## Examples (trusted requirements)"]
+        for t in spec.trusted_tests:
+            lines.append(f"- input args={json.dumps(t.input.args)} kwargs={json.dumps(t.input.kwargs)} -> "
+                         f"{oracle_text(t.oracle)}")
+    return "\n".join(lines)
+
+
+def oracle_text(oracle: Any) -> str:
+    if oracle.kind == "exact":
+        return f"returns {json.dumps(oracle.value)}"
+    if oracle.kind == "raises":
+        return f"raises {oracle.exception}"
+    if oracle.kind == "property":
+        return f"property {oracle.name}" + (f" ({oracle.param})" if oracle.param is not None else "")
+    if oracle.kind == "checker":
+        return "output accepted by the trusted checker"
+    return "probe (no expected value)"
+
+
+TEST_FORMAT = """Test format (one object per test):
+- args_json: JSON array of positional arguments; kwargs_json: JSON object ("{}" if none).
+- Values are JSON. Use tagged forms where needed: {"__tuple__": [...]}, {"__set__": [...]}, {"__bytes_b64__": "..."}.
+- oracle_kind:
+  * "exact": expected_json is the exact expected return value (JSON).
+  * "raises": exception is the exception class name, e.g. "ValueError" (subclasses also pass).
+  * "property": property_name "no_mutation" (arguments must be unchanged) or "max_time_ms"
+    (property_param = millisecond limit, only if the spec states a performance requirement).
+  * "checker": the output must be accepted by the task's trusted checker (only if the spec has one).
+  * "probe": you do NOT know the exact expected result; the input is run on every implementation to discover
+    disagreements. Prefer a probe over guessing.
+- Unused fields are "". rationale explains why the test matters; spec_reference QUOTES the clause it relies on.
+- Only use inputs that the specification says are valid, unless the spec states what happens for invalid input."""
+
+
+def solve_prompt(spec: TaskSpec) -> str:
+    return (f"{render_spec(spec)}\n\nImplement `{spec.function_name}` in Python (standard library only). The "
+            "code must define the function with exactly this name and signature; it must not read files, use "
+            "the network, print, or run anything at import time. Return the full module source in `code`, "
+            "plus your approach, the assumptions you made where the spec is silent, and time/space complexity.")
+
+
+def blackbox_prompt(spec: TaskSpec) -> str:
+    return (f"{render_spec(spec)}\n\nWrite 8-20 black-box tests for `{spec.function_name}` from the specification "
+            "alone. Cover: normal cases, boundaries, empty input, duplicates, unusual-but-valid inputs, inputs "
+            "the spec says are invalid (only with the behaviour the spec states), and performance if a "
+            f"performance requirement is stated. Set target to \"\".\n\n{TEST_FORMAT}")
+
+
+def attack_prompt(spec: TaskSpec, others: list[tuple[str, str]], verify: bool = False) -> str:
+    shown = "\n\n".join(f"## {label}\n```python\n{code}\n```" for label, code in others)
+    what = ("the CURRENT BEST implementation" if verify else "other agents' implementations")
+    return (f"{render_spec(spec)}\n\nBelow is {what}. Write up to 10 targeted tests that expose bugs in them, "
+            "i.e. inputs where they violate the specification. Set target to the label (e.g. \"Candidate A\"). "
+            "Each test needs a rationale and a spec_reference quote. If you suspect a problem but cannot derive "
+            f"the exact expected result from the spec, use a probe.\n\n{shown}\n\n{TEST_FORMAT}")
+
+
+def repair_own_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any]], reason: str) -> str:
+    return (f"{render_spec(spec)}\n\n{reason}\n\nYour current implementation:\n```python\n{code}\n```\n\n"
+            f"Accepted tests it currently fails (may be empty):\n{json.dumps(failures, indent=1)}\n\n"
+            "If a change is needed, return the full corrected module in `code` with changed=true; otherwise "
+            "changed=false and code=\"\". Only change behaviour the specification requires.")
+
+
+def synth_prompt(spec: TaskSpec, candidates: list[tuple[str, str]], failures: list[dict[str, Any]],
+                 passing: dict[str, int]) -> str:
+    shown = "\n\n".join(f"## {label} (passes {passing.get(label, 0)} mandatory tests)\n```python\n{code}\n```"
+                        for label, code in candidates)
+    return (f"{render_spec(spec)}\n\nCandidates:\n\n{shown}\n\nFailing accepted/trusted tests (label, candidate, "
+            f"input, expected, observed):\n{json.dumps(failures, indent=1)}\n\nProduce the best implementation. "
+            "decision: pick | repair | combine | rewrite; based_on: candidate labels used; code: full module; "
+            "explanation: why; addressed_failures: failure labels you expect to fix; root_causes: only when one "
+            "fix addresses several failures (list their labels).")
+
+
+def verify_repair_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any]]) -> str:
+    return (f"{render_spec(spec)}\n\nCurrent best implementation:\n```python\n{code}\n```\n\nAccepted tests it "
+            f"fails:\n{json.dumps(failures, indent=1)}\n\nReturn a repaired full module (changed=true) that fixes "
+            "these failures without breaking behaviour the spec requires. List addressed failure labels; give "
+            "root_causes only when one fix addresses several failures.")
+
+
+def adjudicate_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:
+    return (f"{render_spec(spec)}\n\nJudge each proposed test below ONLY against the specification. For each: "
+            "accepted (the spec establishes this expected result for this input), rejected (the spec contradicts "
+            "it, or the input is outside the spec), or ambiguous (the spec does not settle it; then write "
+            "question_for_user with 2-4 answer_options). Quote the clause in spec_reference. Use confidence "
+            f"\"low\" when unsure.\n\nTests:\n{json.dumps(items, indent=1)}")
+
+
+def investigate_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:
+    return (f"{render_spec(spec)}\n\nFor each probe input below, several implementations produced DIFFERENT outputs "
+            "(labelled Output 1, 2, ...; disagreement does not mean any of them is wrong, and agreement would not "
+            "mean they are right). From the SPECIFICATION alone, produce a proper test: resolution=\"test\" with "
+            "oracle_kind exact (expected_json), raises (exception), property, or checker (when several outputs are "
+            "acceptable — never pick one output as exact in that case). If the spec cannot settle it, "
+            "resolution=\"ambiguous\" with a question_for_user and 2-4 answer_options, or \"unresolved\".\n\n"
+            f"Probes:\n{json.dumps(items, indent=1)}")
+
+
+def crosscheck_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:
+    return (f"{render_spec(spec)}\n\nIndependent review. For each input below, derive from the specification ALONE "
+            "what the function must do. For items with oracle shown, decide whether that expectation is valid "
+            "(expected_kind valid/invalid). For items without an oracle, give expected_kind exact (expected_json) "
+            "or raises (exception). If the specification does not determine the behaviour, set determinable=false "
+            f"and expected_kind unknown.\n\nItems:\n{json.dumps(items, indent=1)}")
+
+
+def conflict_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:
+    return (f"{render_spec(spec)}\n\nThe examples below were written by the task author and are binding "
+            "requirements. Check each against the written description. If an example appears to CONTRADICT the "
+            "description, set conflict=true and write a question (with 2-4 options) asking the author which is "
+            f"intended. Do not report mere under-specification.\n\nExamples:\n{json.dumps(items, indent=1)}")

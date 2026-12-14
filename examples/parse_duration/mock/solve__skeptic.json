@@ -1,0 +1,12 @@
+{
+ "response": {
+  "code_file": "skeptic_r0.py",
+  "approach": "character scanner",
+  "assumptions": [
+   "whitespace ignored",
+   "empty = 0"
+  ],
+  "complexity_time": "O(n)",
+  "complexity_space": "O(n)"
+ }
+}

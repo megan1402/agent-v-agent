@@ -250,6 +250,7 @@ class RootCauseClaim(BaseModel):
     description: str
     fix: str = ""
     cluster_keys: list[str] = Field(default_factory=list)
+    test_ids: list[str] = Field(default_factory=list)
     confirmed: bool = False
 
 

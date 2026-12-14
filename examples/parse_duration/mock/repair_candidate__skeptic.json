@@ -1,0 +1,9 @@
+{
+ "response": {
+  "changed": true,
+  "code_file": "skeptic_r1.py",
+  "explanation": "empty raises, zero allowed, no strip",
+  "addressed_failures": [],
+  "root_causes": []
+ }
+}
