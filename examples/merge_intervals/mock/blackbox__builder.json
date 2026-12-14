@@ -1,0 +1,90 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[[1, 10], [2, 3]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 10]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "nested interval",
+    "spec_reference": "Two intervals overlap if they share at least one point"
+   },
+   {
+    "args_json": "[[[1, 2]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 2]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[1, 2], [1, 2]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 2]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "duplicates",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[0, 0], [0, 0]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[0, 0]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "degenerate touching",
+    "spec_reference": "intervals that touch (the end of one equals the start of the other) are merged"
+   },
+   {
+    "args_json": "[[[2, 1]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "start > end",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[2, 4], [1, 3]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "property",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "no_mutation",
+    "property_param": "",
+    "target": "",
+    "rationale": "property test",
+    "spec_reference": "The function must not modify its input list or the intervals inside it."
+   },
+   {
+    "args_json": "[[[-5, -1], [-3, 2]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "probe",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "negative bounds",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

@@ -1,0 +1,40 @@
+{
+ "by_iteration": {
+  "0": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[10, 20], [0, 5], [5, 10]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[0, 20]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "exact test",
+      "spec_reference": "intervals that touch (the end of one equals the start of the other) are merged"
+     }
+    ]
+   }
+  },
+  "default": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 3], [0, 0], [3, 3]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[0, 0], [1, 3]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "exact test",
+      "spec_reference": ""
+     }
+    ]
+   }
+  }
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[1, 1, 2, 2, 3, 3], 3]",
+    "kwargs_json": "{}",
+    "oracle_kind": "checker",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "checker test",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

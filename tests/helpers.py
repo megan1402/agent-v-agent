@@ -63,7 +63,7 @@ def cli(*args: str, runs_dir: Path, env: Optional[dict[str, str]] = None, timeou
                           cwd=ROOT, input=input_text)
 
 
-def tests_where(state: RunState, **attrs: Any) -> list[Any]:
+def find_tests(state: RunState, **attrs: Any) -> list[Any]:
     out = []
     for t in state.tests:
         if all((t.input.args if k == "args" else getattr(t, k)) == v for k, v in attrs.items()):

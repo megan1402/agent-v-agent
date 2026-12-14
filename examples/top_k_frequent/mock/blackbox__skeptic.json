@@ -1,0 +1,54 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[-1, -1, 2], 1]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[-1]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[0], 1]",
+    "kwargs_json": "{}",
+    "oracle_kind": "checker",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "checker test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[3, 3, 1, 1, 2], 2]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[3, 1]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "Elements with equal frequency may appear in any order"
+   },
+   {
+    "args_json": "[[1, 2, 2], 1]",
+    "kwargs_json": "{}",
+    "oracle_kind": "property",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "no_mutation",
+    "property_param": "",
+    "target": "",
+    "rationale": "property test",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

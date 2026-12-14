@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[2, 2, 1, 1, 3], 2]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[1, 2]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "exact test",
+    "spec_reference": "Elements with equal frequency may appear in any order"
+   }
+  ]
+ }
+}

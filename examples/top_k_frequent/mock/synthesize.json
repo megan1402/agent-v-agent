@@ -1,0 +1,12 @@
+{
+ "response": {
+  "decision": "pick",
+  "based_on": [
+   "Candidate A"
+  ],
+  "code": "",
+  "explanation": "Candidate A passes every mandatory test; no change needed",
+  "addressed_failures": [],
+  "root_causes": []
+ }
+}

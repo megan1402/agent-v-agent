@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[[1, 2], [2, 3]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 3]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "A uses < instead of <=",
+    "spec_reference": "intervals that touch (the end of one equals the start of the other) are merged"
+   }
+  ]
+ }
+}

@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code_file": "builder_r0.py",
+  "approach": "sort then sweep",
+  "assumptions": [],
+  "complexity_time": "O(n)",
+  "complexity_space": "O(n)"
+ }
+}

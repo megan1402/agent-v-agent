@@ -25,6 +25,7 @@ class Phase(StrEnum):
 
 
 class TestStatus(StrEnum):
+    __test__ = False
     PENDING = "pending"
     ACCEPTED = "accepted"
     REJECTED = "rejected"
@@ -286,6 +287,7 @@ class ExecResult(BaseModel):
 
 
 class TestSuite(BaseModel):
+    __test__ = False
     version: int
     spec_version: int
     test_ids: list[str]

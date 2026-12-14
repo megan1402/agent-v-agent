@@ -15,5 +15,10 @@
 - **Audit-hook guard in the child** (blocks network, fork/exec, ctypes, writes outside the per-test dir, reads outside the Python install) — defense in depth in both runners; not a boundary.
 - **Docker base image** `python:3.12-slim`, digest at build time: `python@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016`.
 
+- **Candidates rejected in VERIFY are not eligible to become best by later re-ranking** — otherwise a re-evaluation could silently reintroduce a candidate rejected for a regression. They stay evaluated and visible in the report.
+- **Failure-cluster message normalization** — lowercase, quoted strings -> `<s>`, numbers -> `#`, first 40 chars. Coarse on purpose (heuristic; never "unique bugs").
+- **Cross-check framing** — for exact/raises tests the second adjudication does NOT see the oracle (it derives the behaviour independently and ava compares); for property/checker tests it sees the oracle and judges validity.
+- **Adjudication batch size 12; shuffle seed = run id + spec version + #tests** — reproducible shuffles.
+
 ## Log
 - P0: setuptools build backend (no extra tool), editable install with `[dev]` extras.

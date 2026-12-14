@@ -1,0 +1,56 @@
+# Several acceptable outputs: ties may be broken in any order, so tests use the trusted checker.
+task_id = "top_k_frequent"
+title = "Top k most frequent elements"
+function_name = "top_k_frequent"
+signature = "def top_k_frequent(nums: list[int], k: int) -> list[int]"
+description = """
+Return the k most frequent elements of nums, ordered from most to least frequent.
+Elements with equal frequency may appear in any order, and when several elements tie at the
+cut-off any of them may be chosen. The result contains k distinct elements.
+"""
+input_requirements = "nums is a list of ints; k is an int with 1 <= k <= number of distinct values in nums."
+output_requirements = "A list of k distinct ints from nums, in non-increasing order of frequency."
+constraints = ["Use only the Python standard library."]
+input_validator = '''
+def validator(input):
+    args, kwargs = input["args"], input["kwargs"]
+    if kwargs or len(args) != 2:
+        return False
+    nums, k = args
+    if not isinstance(nums, list) or not all(type(x) is int for x in nums) or type(k) is not int:
+        return False
+    return 1 <= k <= len(set(nums))
+'''
+output_checker = '''
+from collections import Counter
+
+def checker(input, output):
+    nums, k = input["args"]
+    if not isinstance(output, list) or len(output) != k or len(set(output)) != k:
+        return False
+    freq = Counter(nums)
+    if any(type(x) is not int or x not in freq for x in output):
+        return False
+    counts = [freq[x] for x in output]
+    if any(a < b for a, b in zip(counts, counts[1:])):
+        return False
+    cutoff = counts[-1]
+    return all(freq[x] <= cutoff for x in freq if x not in output)
+'''
+
+[performance]
+max_ms_per_call = 1000
+notes = "Inputs up to a few thousand elements."
+
+[[trusted_tests]]
+args = [[1, 1, 1, 2, 2, 3], 2]
+checker = true
+
+[[trusted_tests]]
+args = [[1], 1]
+checker = true
+
+[[trusted_tests]]
+args = [[4, 4, 5, 5, 6], 2]
+checker = true
+note = "4 and 5 tie"

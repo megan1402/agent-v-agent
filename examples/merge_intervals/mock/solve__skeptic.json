@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code_file": "skeptic_r0.py",
+  "approach": "sorted copy then sweep",
+  "assumptions": [],
+  "complexity_time": "O(n)",
+  "complexity_space": "O(n)"
+ }
+}

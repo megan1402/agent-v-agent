@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[[9, 10], [1, 2], [5, 6]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "property",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "no_mutation",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "A sorts in place",
+    "spec_reference": "The function must not modify its input list or the intervals inside it."
+   }
+  ]
+ }
+}

@@ -118,6 +118,109 @@ def parse_duration() -> None:
     write(ROOT / "parse_duration" / "mock", files)
 
 
+def merge_intervals() -> None:
+    touch = "intervals that touch (the end of one equals the start of the other) are merged"
+    nomut = "The function must not modify its input list or the intervals inside it."
+    overlap = "Two intervals overlap if they share at least one point"
+    accept = verdict("accepted", reason="established by the specification", ref=overlap)
+    files = {
+        "solve__builder.json": solve("builder_r0.py", "sort then sweep"),
+        "solve__skeptic.json": solve("skeptic_r0.py", "sorted copy then sweep"),
+        "blackbox__builder.json": tests([
+            T([[[1, 10], [2, 3]]], "exact", [[1, 10]], rationale="nested interval", ref=overlap),
+            T([[[1, 2]]], "exact", [[1, 2]]),
+            T([[[1, 2], [1, 2]]], "exact", [[1, 2]], rationale="duplicates"),
+            T([[[0, 0], [0, 0]]], "exact", [[0, 0]], rationale="degenerate touching", ref=touch),
+            T([[[2, 1]]], "raises", exception="ValueError", rationale="start > end"),  # validator rejects
+            T([[[2, 4], [1, 3]]], "property", prop="no_mutation", ref=nomut),
+            T([[[-5, -1], [-3, 2]]], "probe", rationale="negative bounds"),
+        ]),
+        "blackbox__skeptic.json": tests([
+            T([[[1, 2], [3, 4]]], "exact", [[1, 4]], rationale="adjacent integers form one run"),  # wrong
+            T([[[1, 3], [2, 6]]], "exact", [[1, 6]]),
+            T([[[1, 4], [4, 5]]], "exact", [[1, 5]], ref=touch),  # duplicate of a trusted test
+            T([[[1, 2]]], "exact", [[1, 2]]),  # duplicate of builder's test (co-discoverer)
+            T([[[1, 3]]], "exact", [1, 3], rationale="wrong output type on purpose"),
+        ]),
+        "attack__builder.json": tests([
+            T([[[1, 2], [2, 3]]], "exact", [[1, 3]], target="Candidate A", ref=touch,
+              rationale="A uses < instead of <="),
+        ]),
+        "attack__skeptic.json": tests([
+            T([[[9, 10], [1, 2], [5, 6]]], "property", prop="no_mutation", target="Candidate A", ref=nomut,
+              rationale="A sorts in place"),
+        ]),
+        "adjudicate.json": rules("verdicts", "test_label", [
+            ({"args": [[[1, 2], [3, 4]]]}, verdict("accepted", "med", "adjacent integer intervals are contiguous")),
+        ], accept),
+        "investigate.json": rules("results", "probe_label", [], investigation("unresolved")),
+        "crosscheck.json": rules("results", "test_label", [
+            ({"args": [[[1, 10], [2, 3]]]}, cross("exact", [[1, 10]], reason=overlap)),
+            ({"args": [[[1, 2], [3, 4]]]}, cross("exact", [[1, 2], [3, 4]],
+                                                  reason="[1,2] and [3,4] share no point and do not touch")),
+        ], cross("unknown", determinable=False)),
+        "spec_conflict.json": NO_CONFLICTS,
+        "synthesize.json": {"response": {
+            "decision": "combine", "based_on": ["Candidate A", "Candidate B"], "code_file": "synth.py",
+            "explanation": "take max() of ends for nested intervals and merge touching intervals",
+            "addressed_failures": ["F1"], "root_causes": []}},
+        "verify_attack__builder.json": {"by_iteration": {
+            "0": tests([T([[[1, 5], [2, 3]]], "exact", [[1, 5]], target="Candidate A", ref=overlap)]),
+            "default": tests([T([[[1, 1]]], "exact", [[1, 1]], target="Candidate A")])}},
+        "verify_attack__skeptic.json": {"by_iteration": {
+            "0": tests([T([[[10, 20], [0, 5], [5, 10]]], "exact", [[0, 20]], target="Candidate A", ref=touch)]),
+            "default": tests([T([[[1, 3], [0, 0], [3, 3]]], "exact", [[0, 0], [1, 3]], target="Candidate A")])}},
+        "verify_repair.json": {"response": {
+            "changed": True, "code_file": "repair_1.py",
+            "explanation": "copy before sorting, merge touching intervals with <=, keep the max end",
+            "addressed_failures": [], "root_causes": []}},
+    }
+    write(ROOT / "merge_intervals" / "mock", files)
+
+
+def top_k_frequent() -> None:
+    ties = "Elements with equal frequency may appear in any order"
+    big = list(range(1500)) * 2 + [7] * 5
+    files = {
+        "solve__builder.json": solve("builder_r0.py", "Counter.most_common"),
+        "solve__skeptic.json": solve("skeptic_r0.py", "count then sort by (-count, value)"),
+        "blackbox__builder.json": tests([
+            T([[1, 1, 1, 2, 2, 3], 2], "checker"),  # duplicate of a trusted test
+            T([[4, 4, 5, 5, 6], 1], "exact", [4], rationale="tie: either 4 or 5", ref=ties),  # -> checker
+            T([[1, 1, 2], 1], "exact", [2], rationale="wrong on purpose"),  # trusted checker rejects
+            T([[5, 5, 5], 1], "exact", [5]),
+            T([[1, 2, 3], 3], "checker"),
+            T([[1, 2], 3], "checker", rationale="k larger than distinct count"),  # validator rejects
+            T([big, 5], "property", prop="max_time_ms", param="1000", rationale="performance"),
+        ]),
+        "blackbox__skeptic.json": tests([
+            T([[-1, -1, 2], 1], "exact", [-1]),
+            T([[0], 1], "checker"),
+            T([[3, 3, 1, 1, 2], 2], "exact", [3, 1], ref=ties),
+            T([[1, 2, 2], 1], "property", prop="no_mutation"),
+        ]),
+        "attack__builder.json": tests([T([[9, 8, 7], 2], "probe", target="Candidate A",
+                                         rationale="tie-breaking differs")]),
+        "attack__skeptic.json": tests([T([[2, 2, 1, 1, 3], 2], "exact", [1, 2], target="Candidate A", ref=ties)]),
+        "adjudicate.json": rules("verdicts", "test_label", [],
+                                 verdict("accepted", reason="established by the specification", ref=ties)),
+        # An over-eager investigator picks one tied output as an exact value; ava must turn it into a
+        # checker test because the task declares several acceptable outputs.
+        "investigate.json": rules("results", "probe_label", [], investigation(
+            "test", "exact", [9, 8], reason="all three tie; first two in input order")),
+        "crosscheck.json": rules("results", "test_label", [], cross("unknown", determinable=False)),
+        "spec_conflict.json": NO_CONFLICTS,
+        "synthesize.json": {"response": {"decision": "pick", "based_on": ["Candidate A"], "code": "",
+                                         "explanation": "Candidate A passes every mandatory test; no change needed",
+                                         "addressed_failures": [], "root_causes": []}},
+        "verify_attack__builder.json": tests([T([[1, 1, 2, 2, 3, 3], 3], "checker", target="Candidate A")]),
+        "verify_attack__skeptic.json": tests([T([[7, 7, 7, 8], 1], "exact", [7], target="Candidate A")]),
+        "verify_repair.json": {"response": {"changed": False, "code": "", "explanation": "nothing to fix",
+                                            "addressed_failures": [], "root_causes": []}},
+    }
+    write(ROOT / "top_k_frequent" / "mock", files)
+
+
 if __name__ == "__main__":
     parse_duration()
     for extra in ("merge_intervals", "top_k_frequent"):

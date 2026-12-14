@@ -337,7 +337,9 @@ class Stages:
         self.ensure_suite()
         if E.pending_pairs(self.cand_ids(), st.all_tests(), self.idx()):
             return S.EXECUTE
-        ranked = E.rank(self.evaluate_all(), st.best_candidate_id)
+        rejected = {r.candidate_id for r in st.rejected_regressions}
+        evals = self.evaluate_all()
+        ranked = E.rank([e for e in evals if e.candidate_id not in rejected] or evals, st.best_candidate_id)
         prev, st.best_candidate_id = st.best_candidate_id, ranked[0].candidate_id
         if prev != st.best_candidate_id:
             self.log(f"best candidate: {st.best_candidate_id} (suite v{st.suite.version})")  # type: ignore[union-attr]

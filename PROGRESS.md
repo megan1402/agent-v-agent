@@ -44,3 +44,17 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | `./ava run examples/parse_duration --mock --unsafe-local --non-interactive` reaches EVALUATE and prints the matrix | tested (CLI subprocess) |
 | Same run through the Docker sandbox | externally verified (manual run, 16 s, DONE) |
 | Fewer than 2 candidates -> FAILED with message | tested |
+
+## P3 Attack + adjudication + evaluation
+| Feature | Status |
+|---|---|
+| Attack round (others' code, anonymized "Candidate A/B", no results shared) | tested |
+| Deterministic layer: malformed, arity, `input_validator`, declared output type, checker-rejected exact values, `max_time_ms` sanity | tested |
+| LLM adjudicator: shuffled batches; never sees author/target/results; low confidence -> ambiguous; missing verdict -> ambiguous | tested |
+| Exact oracle -> checker conversion when the task has an `output_checker` (several acceptable outputs) | tested (top_k_frequent, incl. investigator's exact answer) |
+| Probes: agreement = "unverified agreement" (never mandatory, never in a suite); disagreement -> investigation (outputs anonymized) | tested |
+| Cross-check of accepted LLM tests failing every candidate (oracle withheld for exact/raises): agree -> accepted + "possible shared bug"; disagree -> question / unresolved | tested (parse_duration agree, merge_intervals disagree) |
+| Trusted-test/spec conflicts -> spec_conflict questions (LLM + deterministic), trusted tests never overridden | tested |
+| Dedup with co-discoverers; failure clusters; ranking (trusted > accepted > #passed > clusters > incumbent); version-mismatch refusal; regressions; offense/defense (informational, ties split) | tested |
+| report.md (trust levels separate; failed tests / clusters / root causes separate; rejected/disputed/unresolved with reasons; synthesis decisions; regressions; versions; `code --diff`) | tested |
+| merge_intervals and top_k_frequent examples with fixtures | tested (both end in DONE with mocks) |

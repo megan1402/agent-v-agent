@@ -1,0 +1,62 @@
+{
+ "list_key": "results",
+ "label_key": "test_label",
+ "default": {
+  "determinable": false,
+  "expected_kind": "unknown",
+  "expected_json": "",
+  "exception": "",
+  "reasoning": "derived independently from the specification",
+  "spec_reference": ""
+ },
+ "rules": [
+  {
+   "match": {
+    "args": [
+     [
+      [
+       1,
+       10
+      ],
+      [
+       2,
+       3
+      ]
+     ]
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "exact",
+    "expected_json": "[[1, 10]]",
+    "exception": "",
+    "reasoning": "Two intervals overlap if they share at least one point",
+    "spec_reference": ""
+   }
+  },
+  {
+   "match": {
+    "args": [
+     [
+      [
+       1,
+       2
+      ],
+      [
+       3,
+       4
+      ]
+     ]
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "exact",
+    "expected_json": "[[1, 2], [3, 4]]",
+    "exception": "",
+    "reasoning": "[1,2] and [3,4] share no point and do not touch",
+    "spec_reference": ""
+   }
+  }
+ ]
+}

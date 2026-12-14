@@ -1,0 +1,13 @@
+{
+ "list_key": "verdicts",
+ "label_key": "test_label",
+ "default": {
+  "verdict": "accepted",
+  "confidence": "high",
+  "reasoning": "established by the specification",
+  "spec_reference": "Elements with equal frequency may appear in any order",
+  "question_for_user": "",
+  "answer_options": []
+ },
+ "rules": []
+}

@@ -1,0 +1,66 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[[1, 2], [3, 4]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 4]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "adjacent integers form one run",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[1, 3], [2, 6]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 6]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[1, 4], [4, 5]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 5]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": "intervals that touch (the end of one equals the start of the other) are merged"
+   },
+   {
+    "args_json": "[[[1, 2]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 2]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[[1, 3]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[1, 3]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "wrong output type on purpose",
+    "spec_reference": ""
+   }
+  ]
+ }
+}
