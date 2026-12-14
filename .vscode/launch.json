@@ -1,0 +1,41 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "ava run parse_duration (mock, unsafe-local)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "ava",
+      "args": ["run", "examples/parse_duration", "--mock", "--unsafe-local"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ava run merge_intervals (mock, unsafe-local)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "ava",
+      "args": ["run", "examples/merge_intervals", "--mock", "--unsafe-local"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "ava run top_k_frequent (mock, unsafe-local)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "ava",
+      "args": ["run", "examples/top_k_frequent", "--mock", "--unsafe-local"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    },
+    {
+      "name": "pytest",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-x", "-q"],
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}

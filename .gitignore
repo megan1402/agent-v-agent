@@ -5,3 +5,11 @@ __pycache__/
 .env
 runs/
 .DS_Store
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.hypothesis/
+bench/results/
+bench/data/
+*.key
+*.pem

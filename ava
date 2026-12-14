@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Wrapper: ensure the virtualenv is ready, then run the ava CLI inside it.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+AVA_BOOTSTRAP_QUIET=1 "$ROOT/scripts/bootstrap.sh"
+exec "$ROOT/.venv/bin/python" -m ava "$@"
