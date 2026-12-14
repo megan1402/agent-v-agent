@@ -16,3 +16,15 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | `./ava` wrapper | tested |
 | `.vscode/` settings, tasks (bootstrap on folderOpen), launch configs | tested (files/keys) |
 | `.env.example`, `.gitignore` | tested |
+
+## P1 Models + execution
+| Feature | Status |
+|---|---|
+| Pydantic models (section 4) | implemented (exercised by P1+ tests) |
+| `harness.py` supervisor/child (fresh child per test, READY framing, nonce-framed report) | tested (local) |
+| `judge.py` host-side oracles: exact (strict types, float tolerance), raises (subclass via MRO), property no_mutation / max_time_ms, checker, probe | tested |
+| Local runner: correct / wrong / unexpected exc / expected subclass exc / infinite loop / memory bomb / deep recursion / network / write outside tmp / secrets+env / os._exit / sys.exit / fake printed JSON / forged result-fd writes / mutation / fork blocked / syntax error | tested |
+| Docker runner (`--network none --read-only ...`) | implemented; same cases parametrized for Docker — **skipped: Docker daemon not running** (Docker Desktop was launched but did not come up during P1) |
+| Fork bomb (Docker only) | implemented test — **skipped: no Docker daemon** |
+| Docker unavailable without `--unsafe-local` → refusal with both options | tested |
+| Docker daemon failure / container killed / forged frame → `infra_error`, never a candidate failure; retried once | tested (fake docker binary) |
