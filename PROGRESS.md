@@ -70,3 +70,18 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | SIGKILL at an arbitrary point mid-run, then resume | tested |
 | Ctrl-C (SIGINT) -> resumable CANCELLED (exit 130) -> resume | tested |
 | Resume from `state.json` alone (no other files) | tested |
+
+## P5 Synthesis + verification loop
+| Feature | Status |
+|---|---|
+| SYNTHESIZE (pick / repair / combine / rewrite, explanation, addressed failures, root-cause claims) | tested |
+| VERIFY: replace best only with no regression and rank >= best; rejected regressions recorded | tested (seeded merge_intervals regression rejected) |
+| VERIFY-rejected candidates never promoted by later re-ranking | tested |
+| VERIFY_ATTACK against the current best -> EXECUTE -> ADJUDICATE (incl. clarification) -> new suite -> re-evaluate ALL candidates | tested |
+| Repair loop (REPAIR -> VERIFY -> VERIFY_ATTACK) bounded by `max_repair_iterations` (3) -> DONE_WITH_FAILURES listing every failing test | tested |
+| BUDGET_EXHAUSTED when the next stage cannot be reserved; best candidate kept; usage never exceeds the cap | tested |
+| Root causes reported only when one fix resolves >= 2 clusters and re-execution confirms | tested |
+| Ctrl-C | tested (P4) |
+| All 3 examples end-to-end with mocks (CLI) | tested (unsafe-local); parse_duration also externally verified through Docker |
+| Full request + response saved per LLM call (`prompts/NNN_stage_agent.json`) | tested |
+| **Real-API smoke run of parse_duration in Docker** | **skipped**: no credentials (`ANTHROPIC_API_KEY` unset, no `.env`, no `ant` CLI sign-in). Real API spend during development: **$0.00**. |

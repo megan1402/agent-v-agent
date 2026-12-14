@@ -328,6 +328,7 @@ class Event(BaseModel):
     ts: str
     state: str
     message: str
+    usage_usd: float = 0.0  # usage-reported cost so far, when the event was logged
 
 
 class StageCost(BaseModel):

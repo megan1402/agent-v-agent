@@ -18,7 +18,8 @@ from ava.execution import DockerUnavailable, Runner
 from ava.llm import LLM
 from ava.models import FINAL_STATES, BudgetState, Event, RunState, RunStateName as S, TaskSpec
 from ava.providers.base import Provider
-from ava.stages import FatalRunError, Stages
+from ava.stages import FatalRunError
+from ava.stages_loop import RunStages
 from ava.store import RunStore
 
 _ANY = {S.BUDGET_EXHAUSTED, S.CANCELLED, S.FAILED}
@@ -63,7 +64,7 @@ class Orchestrator:
         self._log = log or (lambda state, msg: None)
         self.budget = Budget(state.budget, cfg.prices)
         self.llm = LLM(cfg, self.budget, providers, record=self._record, concurrency=cfg.concurrency)
-        self.stages = Stages(state, store, cfg, self.llm, runner, interactive, self.log)
+        self.stages = RunStages(state, store, cfg, self.llm, runner, interactive, self.log)
         self.handlers: dict[S, Callable[[], Awaitable[S]]] = {
             S.INTAKE: self.stages.intake, S.GENERATE: self.stages.generate, S.ATTACK: self.stages.attack,
             S.EXECUTE: self.stages.execute, S.ADJUDICATE: self.stages.adjudicate,
@@ -75,7 +76,8 @@ class Orchestrator:
     # ------------------------------------------------------------------ bookkeeping
     def log(self, msg: str) -> None:
         self.state.events.append(Event(ts=datetime.now().isoformat(timespec="seconds"),
-                                       state=self.state.current_state.value, message=msg))
+                                       state=self.state.current_state.value, message=msg,
+                                       usage_usd=round(self.state.budget.usage_reported_usd, 6)))
         self._log(self.state.current_state.value, msg)
 
     def _record(self, stage: str, agent: str, data: dict) -> None:
