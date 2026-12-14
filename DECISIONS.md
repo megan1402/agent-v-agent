@@ -20,5 +20,8 @@
 - **Cross-check framing** — for exact/raises tests the second adjudication does NOT see the oracle (it derives the behaviour independently and ava compares); for property/checker tests it sees the oracle and judges validity.
 - **Adjudication batch size 12; shuffle seed = run id + spec version + #tests** — reproducible shuffles.
 
+- **Crash recovery granularity is one state** — state.json is saved after every state; a handler interrupted mid-way is re-run on resume. Its partial side effects are harmless: candidate files are rewritten, prompt files may be overwritten with the re-run's numbering, and results.jsonl (an append-only log) may hold duplicate lines. state.json is the source of truth.
+- **Answering a spec-conflict question with "the description is correct" drops that trusted example in the next spec version** — the user's own decision; trusted tests are never dropped otherwise.
+
 ## Log
 - P0: setuptools build backend (no extra tool), editable install with `[dev]` extras.

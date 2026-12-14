@@ -7,6 +7,7 @@ Exit codes: 0 DONE, 1 DONE_WITH_FAILURES, 2 FAILED / refused / bad config, 3 AWA
 from __future__ import annotations
 
 import asyncio
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -41,7 +42,8 @@ def _providers(cfg: AppConfig, roles: list[str], task_dir: Path) -> dict[str, Pr
     if "mock" in used:
         from ava.providers.mock import MockProvider
 
-        providers["mock"] = MockProvider(task_dir / "mock")
+        # AVA_MOCK_LATENCY: test hook to slow mock replies (e.g. to kill a run mid-flight in tests)
+        providers["mock"] = MockProvider(task_dir / "mock", latency_s=float(os.environ.get("AVA_MOCK_LATENCY", "0")))
     if "anthropic" in used:
         from ava.providers.anthropic import AnthropicProvider
 

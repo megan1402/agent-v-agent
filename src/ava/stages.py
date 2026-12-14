@@ -173,6 +173,12 @@ class Stages:
         return S.ADJUDICATE
 
     async def adjudicate(self) -> S:
+        """Adjudicate, then version the suite: a new suite version whenever the accepted tests changed."""
+        nxt = await self._adjudicate()
+        self.ensure_suite()
+        return nxt
+
+    async def _adjudicate(self) -> S:
         st, spec = self.state, self.state.spec
         if spec.version not in self._done("conflicts_checked"):
             for q in await A.spec_conflicts(self.llm, spec):

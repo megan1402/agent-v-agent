@@ -58,3 +58,15 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | Dedup with co-discoverers; failure clusters; ranking (trusted > accepted > #passed > clusters > incumbent); version-mismatch refusal; regressions; offense/defense (informational, ties split) | tested |
 | report.md (trust levels separate; failed tests / clusters / root causes separate; rejected/disputed/unresolved with reasons; synthesis decisions; regressions; versions; `code --diff`) | tested |
 | merge_intervals and top_k_frequent examples with fixtures | tested (both end in DONE with mocks) |
+
+## P4 Clarification + versioning + resume
+| Feature | Status |
+|---|---|
+| ONE consolidated batch of questions (near-duplicates merged), exit code 3, printed + saved | tested (CLI) |
+| `ava clarify` (flags or interactive prompt, numbered option or free text) / `ava resume` | tested (CLI) |
+| REVISE_SPEC -> spec_v2 (v1 never edited) -> re-adjudicate every non-user test -> new suite version -> REPAIR_CANDIDATES -> EXECUTE | tested |
+| Suite versioned whenever accepted tests change (end of every ADJUDICATE), including before the pause | tested (regression test) |
+| Hard crash right after ATTACK / EXECUTE / ADJUDICATE / SYNTHESIZE / VERIFY_ATTACK, then resume | tested (failure injection `AVA_TEST_CRASH_AFTER`) |
+| SIGKILL at an arbitrary point mid-run, then resume | tested |
+| Ctrl-C (SIGINT) -> resumable CANCELLED (exit 130) -> resume | tested |
+| Resume from `state.json` alone (no other files) | tested |
