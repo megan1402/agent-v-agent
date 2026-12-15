@@ -1,0 +1,22 @@
+{
+ "by_iteration": {
+  "0": {
+   "response": {
+    "code": "from typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    # only compares neighbours in the ORIGINAL order (bug)\n    return any(abs(a - b) < threshold for a, b in zip(numbers, numbers[1:]))\n",
+    "approach": "neighbour scan",
+    "assumptions": [],
+    "complexity_time": "O(n)",
+    "complexity_space": "O(1)"
+   }
+  },
+  "default": {
+   "response": {
+    "code": "from typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    s = sorted(numbers)\n    return any(b - a < threshold for a, b in zip(s, s[1:]))\n",
+    "approach": "sort then neighbour scan",
+    "assumptions": [],
+    "complexity_time": "O(n log n)",
+    "complexity_space": "O(n)"
+   }
+  }
+ }
+}

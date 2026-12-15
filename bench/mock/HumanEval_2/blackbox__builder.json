@@ -1,0 +1,30 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[1.25]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "0.25",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[7.0]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "0.0",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

@@ -85,3 +85,16 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | All 3 examples end-to-end with mocks (CLI) | tested (unsafe-local); parse_duration also externally verified through Docker |
 | Full request + response saved per LLM call (`prompts/NNN_stage_agent.json`) | tested |
 | **Real-API smoke run of parse_duration in Docker** | **skipped**: no credentials (`ANTHROPIC_API_KEY` unset, no `.env`, no `ant` CLI sign-in). Real API spend during development: **$0.00**. |
+
+## P6 Benchmark
+| Feature | Status |
+|---|---|
+| B1-B4 / C1-C4 as workflow modes of the same orchestrator; B1 exactly one solve call; B2 repairs <= max_repair_iterations | tested |
+| C1-C3 token target = C4 measured average; within +-15% checked and reported | tested (mock proof: 0.90-0.96x) |
+| Dataset: EvalPlus HumanEval+ Mini v0.1.10 (Apache-2.0), availability + licence checked; MBPP+ downloadable, not wired | externally verified (download) |
+| Hidden data only read by `ava.bench.heldout`; import-boundary test (static + runtime); scoring refuses non-final runs | tested |
+| Adjudicator precision/recall via reference labels | tested (seeded false positive + true negative) |
+| Metrics with bootstrap 95% CIs; SQLite index rebuilt from run folders; summary.md | tested |
+| `./ava bench <config> --tasks N` | tested on 3 tasks with mocks (unsafe-local, and all 8 configs x 3 repeats through Docker) |
+| Real-API bench (2 tasks) | **skipped**: no credentials. Spend $0.00. |
+| Full 30-task benchmark | **not run** (needs real money; command in README) |

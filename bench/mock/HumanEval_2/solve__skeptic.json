@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code": "def truncate_number(number: float) -> float:\n    return number % 1.0\n",
+  "approach": "modulo 1",
+  "assumptions": [],
+  "complexity_time": "O(1)",
+  "complexity_space": "O(1)"
+ }
+}

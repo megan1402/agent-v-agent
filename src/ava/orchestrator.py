@@ -19,20 +19,21 @@ from ava.llm import LLM
 from ava.models import FINAL_STATES, BudgetState, Event, RunState, RunStateName as S, TaskSpec
 from ava.providers.base import Provider
 from ava.stages import FatalRunError
-from ava.stages_loop import RunStages
 from ava.store import RunStore
+from ava.workflows import WorkflowStages
 
 _ANY = {S.BUDGET_EXHAUSTED, S.CANCELLED, S.FAILED}
 TRANSITIONS: dict[S, set[S]] = {
     S.INTAKE: {S.GENERATE} | _ANY,
-    S.GENERATE: {S.ATTACK} | _ANY,
+    S.GENERATE: {S.ATTACK, S.EXECUTE} | _ANY,  # EXECUTE: baseline workflows (no attack)
     S.ATTACK: {S.EXECUTE} | _ANY,
     S.EXECUTE: {S.ADJUDICATE} | _ANY,
     S.ADJUDICATE: {S.EXECUTE, S.AWAITING_CLARIFICATION, S.REPAIR_CANDIDATES, S.EVALUATE} | _ANY,
     S.AWAITING_CLARIFICATION: {S.REVISE_SPEC, S.CANCELLED},
     S.REVISE_SPEC: {S.ADJUDICATE} | _ANY,
     S.REPAIR_CANDIDATES: {S.EXECUTE} | _ANY,
-    S.EVALUATE: {S.EXECUTE, S.SYNTHESIZE, S.REPAIR, S.DONE, S.DONE_WITH_FAILURES} | _ANY,
+    S.EVALUATE: {S.EXECUTE, S.SYNTHESIZE, S.REPAIR, S.DONE, S.DONE_WITH_FAILURES,
+                 S.GENERATE, S.REPAIR_CANDIDATES} | _ANY,  # last two: baseline workflows
     S.SYNTHESIZE: {S.VERIFY} | _ANY,
     S.VERIFY: {S.VERIFY_ATTACK} | _ANY,
     S.VERIFY_ATTACK: {S.EXECUTE} | _ANY,
@@ -64,7 +65,7 @@ class Orchestrator:
         self._log = log or (lambda state, msg: None)
         self.budget = Budget(state.budget, cfg.prices)
         self.llm = LLM(cfg, self.budget, providers, record=self._record, concurrency=cfg.concurrency)
-        self.stages = RunStages(state, store, cfg, self.llm, runner, interactive, self.log)
+        self.stages = WorkflowStages(state, store, cfg, self.llm, runner, interactive, self.log)
         self.handlers: dict[S, Callable[[], Awaitable[S]]] = {
             S.INTAKE: self.stages.intake, S.GENERATE: self.stages.generate, S.ATTACK: self.stages.attack,
             S.EXECUTE: self.stages.execute, S.ADJUDICATE: self.stages.adjudicate,

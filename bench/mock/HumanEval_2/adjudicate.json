@@ -1,0 +1,13 @@
+{
+ "list_key": "verdicts",
+ "label_key": "test_label",
+ "default": {
+  "verdict": "accepted",
+  "confidence": "high",
+  "reasoning": "follows the docstring",
+  "spec_reference": "",
+  "question_for_user": "",
+  "answer_options": []
+ },
+ "rules": []
+}

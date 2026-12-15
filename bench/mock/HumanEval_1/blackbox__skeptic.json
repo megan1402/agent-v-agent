@@ -1,0 +1,30 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"( ( ) )\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[\"(())\"]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "spaces are ignored",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"(()\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[\"(()\"]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "unbalanced group kept as is",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

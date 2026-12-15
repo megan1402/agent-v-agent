@@ -1,0 +1,18 @@
+{
+ "list_key": "results",
+ "label_key": "probe_label",
+ "default": {
+  "resolution": "unresolved",
+  "oracle_kind": "none",
+  "expected_json": "",
+  "exception": "",
+  "property_name": "",
+  "property_param": "",
+  "confidence": "high",
+  "reasoning": "unresolved",
+  "spec_reference": "",
+  "question_for_user": "",
+  "answer_options": []
+ },
+ "rules": []
+}

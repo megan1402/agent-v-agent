@@ -1,0 +1,29 @@
+{
+ "list_key": "verdicts",
+ "label_key": "test_label",
+ "default": {
+  "verdict": "accepted",
+  "confidence": "high",
+  "reasoning": "follows the docstring",
+  "spec_reference": "",
+  "question_for_user": "",
+  "answer_options": []
+ },
+ "rules": [
+  {
+   "match": {
+    "args": [
+     "(()"
+    ]
+   },
+   "reply": {
+    "verdict": "rejected",
+    "confidence": "high",
+    "reasoning": "input is not balanced groups; output unspecified",
+    "spec_reference": "",
+    "question_for_user": "",
+    "answer_options": []
+   }
+  }
+ ]
+}

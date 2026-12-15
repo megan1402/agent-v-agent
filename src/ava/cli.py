@@ -215,11 +215,12 @@ def list_cmd() -> None:
 
 
 @app.command()
-def bench(config: str = typer.Argument(..., help="B1-B4 or C1-C4"),
+def bench(config: str = typer.Argument(..., help="B1-B4, C1-C4, B, C or all (comma list ok)"),
           tasks: int = typer.Option(30, "--tasks"), mock: bool = typer.Option(False, "--mock"),
           unsafe_local: bool = typer.Option(False, "--unsafe-local"), repeats: int = typer.Option(3, "--repeats"),
-          dataset: Optional[Path] = typer.Option(None, "--dataset")) -> None:
-    """Research benchmark (Phase 6)."""
+          dataset: Optional[Path] = typer.Option(None, "--dataset", help="HumanEval+ Mini .jsonl.gz"),
+          confirm_spend: bool = typer.Option(False, "--confirm-spend", help="allow real API spending")) -> None:
+    """Research benchmark: B1-B4, C1-C3 (+C4), B, C or all, over the first N HumanEval+ tasks."""
     from ava.bench.runner import bench_main
 
-    raise typer.Exit(bench_main(config, tasks, mock, unsafe_local, repeats, dataset, console))
+    raise typer.Exit(bench_main(config, tasks, mock, unsafe_local, repeats, dataset, console, confirm_spend))

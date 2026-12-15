@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code": "from typing import List\n\n\ndef has_close_elements(numbers: List[float], threshold: float) -> bool:\n    return any(abs(numbers[i] - numbers[j]) < threshold\n               for i in range(len(numbers)) for j in range(i + 1, len(numbers)))\n",
+  "approach": "all pairs",
+  "assumptions": [],
+  "complexity_time": "O(n^2)",
+  "complexity_space": "O(1)"
+ }
+}

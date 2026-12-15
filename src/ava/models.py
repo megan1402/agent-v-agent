@@ -38,6 +38,7 @@ class Trust(StrEnum):
     TRUSTED = "trusted"
     DETERMINISTIC = "deterministic"
     LLM_ADJUDICATED = "llm_adjudicated"
+    SELF_ACCEPTED = "self_accepted"  # baseline workflows only: accepted without any adjudicator
 
 
 class ExecStatus(StrEnum):

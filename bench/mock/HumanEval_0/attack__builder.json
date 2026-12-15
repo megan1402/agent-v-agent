@@ -1,0 +1,18 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[5.0, 1.0, 5.05], 0.1]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "true",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "exact test",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

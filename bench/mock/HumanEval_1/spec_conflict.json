@@ -1,0 +1,11 @@
+{
+ "list_key": "conflicts",
+ "label_key": "test_label",
+ "default": {
+  "conflict": false,
+  "question": "",
+  "options": [],
+  "spec_reference": ""
+ },
+ "rules": []
+}

@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code": "from typing import List\n\n\ndef separate_paren_groups(paren_string: str) -> List[str]:\n    groups, cur, depth = [], [], 0\n    for ch in paren_string:\n        if ch == \" \":\n            continue\n        cur.append(ch)\n        depth += 1 if ch == \"(\" else -1\n        if depth == 0:\n            groups.append(\"\".join(cur))\n            cur = []\n    return groups\n",
+  "approach": "depth counter",
+  "assumptions": [],
+  "complexity_time": "O(n)",
+  "complexity_space": "O(n)"
+ }
+}

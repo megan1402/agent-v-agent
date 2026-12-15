@@ -1,0 +1,13 @@
+{
+ "list_key": "results",
+ "label_key": "test_label",
+ "default": {
+  "determinable": false,
+  "expected_kind": "unknown",
+  "expected_json": "",
+  "exception": "",
+  "reasoning": "derived independently from the specification",
+  "spec_reference": ""
+ },
+ "rules": []
+}

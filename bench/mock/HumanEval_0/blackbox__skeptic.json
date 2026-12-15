@@ -1,0 +1,42 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[0.0, 0.5], 0.5]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "false",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "distance equal to threshold is not closer",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[2.0, 2.0], 0.1]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "true",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[[3.0, 1.0, 2.0], 0.9]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "false",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "exact test",
+    "spec_reference": ""
+   }
+  ]
+ }
+}
