@@ -124,8 +124,9 @@ def main() -> None:
     d = OUT / "HumanEval_2"
     files = common([T([1.25], "exact", 0.25), T([7.0], "exact", 0.0)],
                    [T([0.5], "exact", 0.5), T([2.75], "exact", 0.75),
-                    # truly invalid (the reference returns 0.5); the builder's int() version passes it, so
-                    # it is not disputed and the mock adjudicator wrongly accepts it: a false positive
+                    # truly invalid: -1.5 violates the dataset's input contract (number > 0). The builder
+                    # passes it, so it is not disputed and the mock adjudicator wrongly accepts it (a false
+                    # positive)
                     T([-1.5], "exact", -0.5, rationale="decimal part keeps the sign")],
                    [T([10.125], "exact", 0.125)], TRUNC)
     files["solve__builder.json"] = {"response": {"code": TRUNC, "approach": "subtract int part",

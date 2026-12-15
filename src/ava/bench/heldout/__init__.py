@@ -33,6 +33,7 @@ class HiddenTask:
     prompt: str
     entry_point: str
     reference: str  # prompt + canonical solution: a complete module
+    reference_with_contract: str  # same, with the dataset's input-contract asserts first
     hidden_inputs: list[list[Any]]
     atol: float
 
@@ -59,6 +60,7 @@ def load(path: Optional[Path] = None) -> dict[str, HiddenTask]:
             out[r["task_id"]] = HiddenTask(
                 task_id=r["task_id"], prompt=r["prompt"], entry_point=r["entry_point"],
                 reference=r["prompt"] + r["canonical_solution"],
+                reference_with_contract=r["prompt"] + r.get("contract", "") + r["canonical_solution"],
                 hidden_inputs=[list(x) for x in r["base_input"] + r["plus_input"]], atol=float(r.get("atol") or 0))
     return out
 

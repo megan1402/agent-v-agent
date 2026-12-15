@@ -51,7 +51,8 @@ SYNTH = [
     {"task_id": "HumanEval/2", "entry_point": "truncate_number",
      "prompt": 'def truncate_number(number: float) -> float:\n    """Decimal part of a positive number.\n'
                '    >>> truncate_number(3.5)\n    0.5\n    """\n',
-     "canonical_solution": "    return number % 1.0\n",
+     "canonical_solution": "    return number - int(number)\n",
+     "contract": "    assert number > 0, 'invalid inputs'\n",
      "base_input": [[3.5], [1.25]], "plus_input": [[123.456], [0.001]], "atol": 0},
 ]
 
@@ -205,7 +206,9 @@ def test_reference_labels_find_invalid_generated_tests(dataset: Path, tmp_path: 
     orch, _, task = _run(dataset, tmp_path, "adversarial", ("builder", "skeptic"), task_id="HumanEval/2")
     labels = asyncio.run(scorer.label_generated_tests(LocalRunner(), task, orch.state, ExecLimits()))
     by_args = {json.dumps(orch.state.test(x.test_id).input.args): x for x in labels}
-    assert by_args["[-1.5]"].truly_valid is False and by_args["[-1.5]"].accepted is True  # false positive
+    # regression: the bare reference returns -0.5 (= the test's expectation), but -1.5 violates the input
+    # contract (number > 0), so the test is invalid; the adjudicator accepted it: a false positive
+    assert by_args["[-1.5]"].truly_valid is False and by_args["[-1.5]"].accepted is True
     assert by_args["[1.25]"].truly_valid and by_args["[1.25]"].accepted
 
 

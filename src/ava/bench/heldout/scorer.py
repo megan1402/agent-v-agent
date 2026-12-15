@@ -41,8 +41,9 @@ class TestLabel:
     accepted: bool
 
 
-def _ref(task: HiddenTask) -> Candidate:
-    return Candidate(id="reference", agent="dataset", round=0, spec_version=1, code=task.reference)
+def _ref(task: HiddenTask, contract: bool = False) -> Candidate:
+    code = task.reference_with_contract if contract else task.reference
+    return Candidate(id="reference", agent="dataset", round=0, spec_version=1, code=code)
 
 
 async def reference_tests(runner: Runner, task: HiddenTask, spec: TaskSpec, limits: ExecLimits) -> list[TestCase]:
@@ -77,13 +78,16 @@ async def score(runner: Runner, task: HiddenTask, state: RunState, limits: ExecL
 async def label_generated_tests(runner: Runner, task: HiddenTask, state: RunState,
                                 limits: ExecLimits) -> list[TestLabel]:
     """For every generated exact/raises test: is it truly valid (the reference passes it)? Used for the
-    adjudicator's precision/recall. Decided tests only (accepted or rejected)."""
+    adjudicator's precision/recall. Decided tests only (accepted or rejected).
+
+    The reference runs WITH the dataset's input contract: a test whose input violates the contract (e.g. a
+    negative number where the task says positive) is invalid, whatever the bare reference would return."""
     if state.current_state not in FINAL_STATES:
         raise RuntimeError("labelling is only allowed after the run reached a final state")
     tests = [t for t in state.tests if isinstance(t.oracle, (ExactOracle, RaisesOracle))
              and t.status.value in ("accepted", "rejected") and not any(f.startswith("malformed") for f in t.flags)]
     if not tests:
         return []
-    results = await run_and_judge(runner, _ref(task), tests, state.spec, 0, limits)
+    results = await run_and_judge(runner, _ref(task, contract=True), tests, state.spec, 0, limits)
     return [TestLabel(t.id, r.status == ExecStatus.PASSED, t.status.value == "accepted")
             for t, r in zip(tests, results, strict=True)]

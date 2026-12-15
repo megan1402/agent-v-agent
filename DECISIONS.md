@@ -30,7 +30,7 @@
 - **Baselines are workflow modes of the same orchestrator** (`mode["workflow"]`), adding three transition edges (GENERATE->EXECUTE, EVALUATE->GENERATE, EVALUATE->REPAIR_CANDIDATES). Baseline tests are accepted with no adjudicator (trust `self_accepted`, deterministic layer still applies); probes are ignored; no questions.
 - **B3 / C3 use builder + skeptic**, the same agents as B4/C4; B1/B2/C1/C2 use the builder only.
 - **C1-C3 budget rule** — target = C4's mean actual tokens per run over the same task set. A round starts only if `used + average-per-round <= target`; a hard cap of target x 1.15 + two worst-case reservations stops runaway use. The summary prints each C config's ratio and marks anything outside +-15% as not budget-comparable. C2 with all its tests passing writes more tests instead of stopping.
-- **Adjudicator precision/recall** — positive = accepted; ground truth = the reference solution passes the (exact/raises) test. Pooled per configuration. Baselines report the same number for their no-adjudicator acceptance.
+- **Adjudicator precision/recall** — positive = accepted; ground truth = the reference solution, run WITH the dataset's input-contract asserts, passes the (exact/raises) test (so a test on an out-of-contract input is invalid even if the bare reference happens to match it; found by the Docker proof run). Pooled per configuration. Baselines report the same number for their no-adjudicator acceptance.
 - **Real-money bench requires `--confirm-spend`** and prints the worst-case total first.
 
 ## Log
