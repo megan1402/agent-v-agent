@@ -160,8 +160,10 @@ def test_real_run_validation_names_the_bad_setting(monkeypatch) -> None:
     with pytest.raises(ConfigError, match=r"\[skeptic\].*no-such-priced-model.*prices"):
         validate_for_real_run(cfg, ["builder", "skeptic"])
     monkeypatch.setattr("ava.config.api_key", lambda: None)
+    cfg = load_config(env={})
+    cfg.agents["builder"].provider, cfg.agents["builder"].model = "anthropic", "claude-opus-5-5"
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
-        validate_for_real_run(load_config(env={}), ["builder"])
+        validate_for_real_run(cfg, ["builder"])
 
 
 def test_validation_call_failure_is_config_error() -> None:

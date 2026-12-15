@@ -5,12 +5,12 @@ from __future__ import annotations
 import os
 import tomllib
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-KNOWN_PROVIDERS = {"anthropic", "mock"}
+BUILTIN_PROVIDERS = {"anthropic", "mock"}
 
 
 class ConfigError(Exception):
@@ -20,6 +20,16 @@ class ConfigError(Exception):
 class Price(BaseModel):
     input_per_mtok: float
     output_per_mtok: float
+
+
+class ProviderConfig(BaseModel):
+    """An OpenAI-compatible endpoint, e.g. [providers.groq]. The key is read from ``key_env`` (env or .env)."""
+
+    name: str
+    kind: Literal["openai_compatible"] = "openai_compatible"
+    base_url: str
+    key_env: str
+    capabilities: dict[str, Any] = Field(default_factory=dict)
 
 
 class RoleConfig(BaseModel):
@@ -49,6 +59,7 @@ class AppConfig(BaseModel):
     adjudicator: RoleConfig
     synthesizer: RoleConfig
     prices: dict[str, Price] = Field(default_factory=dict)
+    providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     runs_dir: Path = REPO_ROOT / "runs"
 
     def role(self, name: str) -> RoleConfig:
@@ -82,9 +93,14 @@ def read_dotenv(path: Path) -> dict[str, str]:
     return out
 
 
+def secret(name: str) -> Optional[str]:
+    """A key from the environment, else from the git-ignored .env."""
+    return os.environ.get(name) or read_dotenv(REPO_ROOT / ".env").get(name) or None
+
+
 def api_key() -> Optional[str]:
     """ANTHROPIC_API_KEY from the environment, else from the git-ignored .env."""
-    return os.environ.get("ANTHROPIC_API_KEY") or read_dotenv(REPO_ROOT / ".env").get("ANTHROPIC_API_KEY") or None
+    return secret("ANTHROPIC_API_KEY")
 
 
 def load_config(path: Optional[Path] = None, env: Optional[dict[str, str]] = None) -> AppConfig:
@@ -107,6 +123,7 @@ def load_config(path: Optional[Path] = None, env: Optional[dict[str, str]] = Non
         "adjudicator": RoleConfig(name="adjudicator", role="adjudicator", **raw.get("adjudicator", {})),
         "synthesizer": RoleConfig(name="synthesizer", role="synthesizer", **raw.get("synthesizer", {})),
         "prices": {m: Price(**p) for m, p in raw.get("prices", {}).items()},
+        "providers": {n: ProviderConfig(name=n, **p) for n, p in raw.get("providers", {}).items()},
     }
     if env.get("AVA_RUNS_DIR"):
         data["runs_dir"] = Path(env["AVA_RUNS_DIR"])
@@ -131,10 +148,18 @@ def validate_static(cfg: AppConfig) -> None:
         raise ConfigError("budget.max_repair_iterations must be between 0 and 10")
     if cfg.concurrency < 1:
         raise ConfigError("run.concurrency must be >= 1")
+    for name, prov in cfg.providers.items():
+        if name in BUILTIN_PROVIDERS:
+            raise ConfigError(f"[providers.{name}] '{name}' is a built-in provider name; choose another")
+        if not prov.base_url.startswith("https://"):
+            raise ConfigError(f"[providers.{name}] base_url must start with https://")
+        if not prov.key_env:
+            raise ConfigError(f"[providers.{name}] key_env must name the environment variable holding the key")
+    known = BUILTIN_PROVIDERS | set(cfg.providers)
     for role in [*cfg.agents.values(), cfg.adjudicator, cfg.synthesizer]:
-        if role.provider not in KNOWN_PROVIDERS:
+        if role.provider not in known:
             raise ConfigError(f"[{role.name}] provider '{role.provider}' is unknown "
-                              f"(known: {', '.join(sorted(KNOWN_PROVIDERS))})")
+                              f"(known: {', '.join(sorted(known))})")
         if role.max_tokens < 16:
             raise ConfigError(f"[{role.name}] max_tokens must be >= 16")
 
@@ -158,3 +183,7 @@ def validate_for_real_run(cfg: AppConfig, roles: list[str]) -> None:
             raise ConfigError(f"[{name}] model '{role.model}' has no entry in [prices]; real calls refused")
         if role.provider == "anthropic" and not api_key():
             raise ConfigError("ANTHROPIC_API_KEY is not set (environment or .env)")
+        prov = cfg.providers.get(role.provider)
+        if prov is not None and not secret(prov.key_env):
+            raise ConfigError(f"[{name}] {prov.key_env} is not set (environment or .env) for provider "
+                              f"'{role.provider}'")

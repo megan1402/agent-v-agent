@@ -78,7 +78,7 @@ class LLM:
         caps = provider.capabilities(role.model, role.capabilities)
         schema = strict_schema(out_model)
         sys_prompt = system
-        if caps.structured_output == "prompt":
+        if caps.structured_output != "json_schema":
             sys_prompt += ("\n\nRespond with ONLY one JSON object (no prose, no code fence) that matches "
                            f"this JSON schema:\n{json.dumps(schema)}")
         agent = agent_label or role_name

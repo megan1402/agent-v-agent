@@ -70,5 +70,10 @@ exactly as a return value; if it forges and returns, the channel is corrupted an
   hook. The fork-bomb test is therefore Docker-only.
 * The trusted `input_validator` / `output_checker` run in the host process. They are part of the
   task definition: only run tasks whose TOML you trust.
-* The Anthropic API key is never passed to the sandbox (the container receives no environment
+* Provider API keys (DeepSeek, Gemini, Groq, Anthropic) are read from the environment or the
+  git-ignored `.env`, sent only to that provider's configured `https://` base URL (plain http is
+  refused), and never written to run folders or error messages.
+* Task descriptions, generated code and test results are sent to every provider a role uses. Don't
+  put confidential code in a task unless you accept those providers' data policies.
+* No API key is ever passed to the sandbox (the container receives no environment
   variables; the local supervisor gets a minimal fixed environment).

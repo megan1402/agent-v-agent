@@ -109,4 +109,14 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | Fresh clone: `./ava --help` first run 18 s, second 0.45 s | verified |
 | Module size: `execution/harness.py` 446 and `models.py` 410 lines exceed ~400 | known; harness is one stdlib-only file on purpose (it is copied into the sandbox) |
 
+## P8 Non-Anthropic providers (2026-12-16, uncommitted: user commits)
+| Criterion | Status | Evidence |
+|---|---|---|
+| DeepSeek, Gemini, Groq through one OpenAI-compatible provider | done (mock-tested) | tests/test_p8_openai_compat.py, 22 tests |
+| Default config needs no Anthropic key | done | test_default_config_needs_no_anthropic_key |
+| Per-provider keys from env/.env, https only, missing key named | done | config tests |
+| HTTPS works on python.org macOS Python | done | TLS handshake to all three hosts without a key (HTTP 401/404/403) |
+| Bench summary names provider:model per role | done | test_p6 needle |
+| Real calls with these providers | NOT VERIFIED | first attempt failed on TLS before the fix; $0.00 spent |
+
 ## Real API spend during development: $0.00 (no credentials available; every real-API step skipped and documented).

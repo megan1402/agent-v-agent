@@ -31,15 +31,22 @@ installed into the global Python. **VS Code:** opening the folder runs the boots
 (`.vscode/tasks.json`, `runOn: folderOpen`). VS Code asks once to allow automatic tasks. Launch configs
 for the three examples and pytest are in `.vscode/launch.json`.
 
-Real API runs need a key. Put it in the environment or in a git-ignored `.env` (see `.env.example`):
+Real API runs need keys for the providers your roles use. Put them in the environment or in the
+git-ignored `.env`:
 
 ```bash
-ANTHROPIC_API_KEY=...
+DEEPSEEK_API_KEY=...     # builder, synthesizer (default ava.toml)
+GEMINI_API_KEY=...       # skeptic
+GROQ_API_KEY=...         # adjudicator (and the optional optimizer)
+# ANTHROPIC_API_KEY=...  # only if a role uses provider = "anthropic"
 ```
 
-Models and prices live in `ava.toml`. **Check the model IDs and the prices before a real run**. The
-budget cap (`max_cost_usd`, default $2 per run) is enforced by reserving each call's worst case first.
-Override models with `AVA_MODEL` (all roles) or `AVA_MODEL_<ROLE>` (e.g. `AVA_MODEL_SKEPTIC`).
+Providers, models and prices live in `ava.toml`. The defaults put each role on a different provider
+(DeepSeek builds, Gemini attacks, Groq judges), so no Anthropic key is needed. **Check the model IDs and
+the prices before a real run** (the Groq prices are from third-party trackers). The budget cap
+(`max_cost_usd`, default $2 per run) is enforced by reserving each call's worst case first. Override
+models with `AVA_MODEL` (all roles) or `AVA_MODEL_<ROLE>` (e.g. `AVA_MODEL_SKEPTIC`); a model
+override keeps the role's provider.
 
 ## Commands
 
@@ -111,17 +118,38 @@ For offline development, add mock fixtures in `examples/<name>/mock/` (format do
 
 ## Adding a provider
 
-Implement the `Provider` protocol in `src/ava/providers/base.py`:
+**OpenAI-compatible APIs** (most hosted models) need only config. Add a table to `ava.toml`, its prices,
+and the key to `.env`:
+
+```toml
+[providers.myhost]
+base_url = "https://api.myhost.example/v1"   # https only; requests go to <base_url>/chat/completions
+key_env = "MYHOST_API_KEY"
+capabilities = { structured_output = "json_object" }   # or "json_schema" / "prompt"
+
+[agents.skeptic]
+provider = "myhost"
+model = "some-model"
+
+[prices."some-model"]
+input_per_mtok = 1.0
+output_per_mtok = 2.0
+```
+
+Use `structured_output = "json_schema"` only for models documented to support strict schemas;
+`supports_effort = true` sends `reasoning_effort` from the role's `inference.effort`.
+
+**Other APIs:** implement the `Provider` protocol in `src/ava/providers/base.py`:
 
 - `name`
 - `capabilities(model, overrides) -> Capabilities` (json_schema, effort, temperature...)
 - `async complete(LLMRequest) -> LLMResponse`, which must return usage-reported tokens and raise
   `ProviderError(billed_unknown=...)` on failure.
 
-Then register it in `KNOWN_PROVIDERS` (`src/ava/config.py`) and in the provider factory in `src/ava/cli.py`
-(and `src/ava/bench/runner.py`), and add its prices to `ava.toml`. Agents only produce structured data
-through `ava.llm.LLM`, which handles reservations, schema validation and the single retry. A provider
-never sees run state.
+Then add it to `build_providers` in `src/ava/providers/__init__.py` and to `BUILTIN_PROVIDERS` in
+`src/ava/config.py`, and add its prices to `ava.toml`. Agents only produce structured data through
+`ava.llm.LLM`, which handles reservations, schema validation and the single retry. A provider never
+sees run state.
 
 ## Benchmark
 

@@ -231,7 +231,7 @@ def test_bench_cli_mock_three_tasks(dataset: Path, tmp_path: Path) -> None:
     (bench_dir,) = [p for p in tmp_path.iterdir() if p.name != "runs"]
     summary = (bench_dir / "summary.md").read_text()
     for needle in ("held-out pass@1", "bootstrap 95% CI", "C4 measured average", "within +-15%", "Limitations",
-                   "contamination", "./ava bench all --tasks 30"):
+                   "contamination", "./ava bench all --tasks 30", "adjudicator = mock:mock"):
         assert needle in summary, needle
     con = sqlite3.connect(bench_dir / "index.sqlite")
     rows = con.execute("SELECT config, COUNT(*) FROM runs GROUP BY config ORDER BY config").fetchall()

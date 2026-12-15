@@ -45,6 +45,7 @@ def write(bench_dir: Path, db: Path, meta: dict[str, Any]) -> Path:
              f"- **Dataset:** {meta['dataset']} (EvalPlus HumanEval+ Mini v0.1.10, Apache-2.0)",
              f"- **Tasks ({len(meta['tasks'])}):** {', '.join(meta['tasks'])}",
              f"- **Repeats:** {meta['repeats']} per configuration; runner: {meta['runner']}",
+             "- **Models:** " + (", ".join(f"{r} = {m}" for r, m in meta.get("models", {}).items()) or "n/a"),
              "- Values: mean over runs with a bootstrap 95% CI (2000 resamples) in brackets.", ""]
     header = "| metric | " + " | ".join(f"{c} ({CONFIGS[c].description})" for c in configs) + " |"
     lines += [header, "|---|" + "---|" * len(configs)]

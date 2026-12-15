@@ -23,10 +23,11 @@ from ava.bench.configs import TOKEN_TOLERANCE, BenchConfig, parse
 from ava.bench.heldout import scorer
 from ava.bench.index import build
 from ava.bench.summary import write as write_summary
-from ava.config import AppConfig, ConfigError, api_key, apply_mock, load_config, validate_for_real_run
+from ava.config import AppConfig, ConfigError, apply_mock, load_config, validate_for_real_run
 from ava.execution import REFUSAL, ExecLimits, Runner, docker_available, select_runner
 from ava.models import FINAL_STATES, RunState
 from ava.orchestrator import Orchestrator, new_state
+from ava.providers import build_providers
 from ava.providers.base import Provider
 from ava.report import markdown
 from ava.store import RunStore
@@ -40,13 +41,7 @@ def results_root() -> Path:
 
 
 def _providers(cfg: AppConfig, task_mock_dir: Path) -> dict[str, Provider]:
-    if cfg.adjudicator.provider == "mock":
-        from ava.providers.mock import MockProvider
-
-        return {"mock": MockProvider(task_mock_dir)}
-    from ava.providers.anthropic import AnthropicProvider
-
-    return {"anthropic": AnthropicProvider(api_key() or "")}
+    return build_providers(cfg, [*cfg.agents, "adjudicator", "synthesizer"], task_mock_dir)
 
 
 def _run_cfg(base: AppConfig, conf: BenchConfig, target: Optional[int]) -> AppConfig:
@@ -125,7 +120,9 @@ async def bench_async(configs: list[BenchConfig], tasks: list[heldout.HiddenTask
                               f"tokens={r['tokens']}")
     db = build(bench_dir)
     meta = {"timestamp": bench_dir.name, "mock": mock, "dataset": heldout.DATASET_FILE, "repeats": repeats,
-            "tasks": [t.task_id for t in tasks], "runner": "unsafe-local" if unsafe else "docker"}
+            "tasks": [t.task_id for t in tasks], "runner": "unsafe-local" if unsafe else "docker",
+            "models": {r: f"{base.role(r).provider}:{base.role(r).model}"
+                       for r in sorted({a for c in configs for a in c.agents}) + ["adjudicator", "synthesizer"]}}
     return write_summary(bench_dir, db, meta)
 
 

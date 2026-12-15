@@ -14,11 +14,12 @@ from typing import Optional
 import typer
 from rich.console import Console
 
-from ava.config import AppConfig, ConfigError, api_key, apply_mock, load_config, validate_for_real_run
+from ava.config import AppConfig, ConfigError, apply_mock, load_config, validate_for_real_run
 from ava.execution import REFUSAL, DockerUnavailable, Runner, docker_available, select_runner
 from ava.execution.local_runner import WARNING
 from ava.models import RunState, RunStateName as S
 from ava.orchestrator import Orchestrator, new_state
+from ava.providers import build_providers
 from ava.providers.base import Provider
 from ava.report import markdown, print_summary
 from ava.store import RunStore, list_runs
@@ -37,18 +38,8 @@ def _fail(msg: str, code: int = 2) -> None:
 
 
 def _providers(cfg: AppConfig, roles: list[str], task_dir: Path) -> dict[str, Provider]:
-    used = {cfg.role(r).provider for r in roles}
-    providers: dict[str, Provider] = {}
-    if "mock" in used:
-        from ava.providers.mock import MockProvider
-
-        # AVA_MOCK_LATENCY: test hook to slow mock replies (e.g. to kill a run mid-flight in tests)
-        providers["mock"] = MockProvider(task_dir / "mock", latency_s=float(os.environ.get("AVA_MOCK_LATENCY", "0")))
-    if "anthropic" in used:
-        from ava.providers.anthropic import AnthropicProvider
-
-        providers["anthropic"] = AnthropicProvider(api_key() or "")
-    return providers
+    # AVA_MOCK_LATENCY: test hook to slow mock replies (e.g. to kill a run mid-flight in tests)
+    return build_providers(cfg, roles, task_dir / "mock", float(os.environ.get("AVA_MOCK_LATENCY", "0")))
 
 
 def _runner_factory(unsafe_local: bool):

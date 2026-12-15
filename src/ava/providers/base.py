@@ -12,7 +12,7 @@ class Capabilities:
 
     supports_temperature: bool = False
     supports_effort: bool = False
-    structured_output: Literal["json_schema", "prompt"] = "prompt"
+    structured_output: Literal["json_schema", "json_object", "prompt"] = "prompt"
 
 
 @dataclass

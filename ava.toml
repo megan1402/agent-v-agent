@@ -18,52 +18,89 @@ timeout_ms = 2000          # per test, unless the task sets performance.max_ms_p
 mem_mb = 192               # per child process (container gets 256m)
 recursion_limit = 3000
 
+# --- Providers ----------------------------------------------------------------------------
+# OpenAI-compatible endpoints. Each key is read from key_env (environment or the git-ignored .env)
+# and sent only to its https base_url. capabilities.structured_output:
+#   "json_object"  -> response_format json_object + schema in the prompt (default)
+#   "json_schema"  -> strict response_format json_schema (only for models that support it)
+#   "prompt"       -> schema in the prompt only
+# Built-in providers (no table needed): "anthropic" (ANTHROPIC_API_KEY) and "mock".
+
+[providers.deepseek]
+base_url = "https://api.deepseek.com"
+key_env = "DEEPSEEK_API_KEY"
+capabilities = { structured_output = "json_object" }
+
+[providers.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
+key_env = "GEMINI_API_KEY"
+capabilities = { structured_output = "prompt" }   # json_object is not documented for this endpoint
+
+[providers.groq]
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+capabilities = { structured_output = "json_object" }
+
 # --- Agents --------------------------------------------------------------------------------
 # name (table key) = identity; role = prompt priorities; provider/model/inference are separate.
-# CONFIRM THE MODEL ID: "claude-opus-5-5" is a placeholder default; check it is valid and
-# available to your account before a real run (ava validates it with one tiny call first).
+# Different providers per role keep the attacker, the attacked and the judge independent.
+# CONFIRM THE MODEL IDS before a real run (ava validates each with one tiny call first).
+# To use Claude instead: provider = "anthropic", model = "claude-opus-5-5" (needs ANTHROPIC_API_KEY).
 
 [agents.builder]
 role = "builder"
-provider = "anthropic"
-model = "claude-opus-5-5"
+provider = "deepseek"
+model = "deepseek-flash"
 max_tokens = 12000
-[agents.builder.inference]
-effort = "low"
 
 [agents.skeptic]
 role = "skeptic"
-provider = "anthropic"
-model = "claude-opus-5-5"
+provider = "gemini"
+model = "gemini-3.8-flash"
 max_tokens = 12000
-[agents.skeptic.inference]
-effort = "low"
 
 [agents.optimizer]
 enabled = false
 role = "optimizer"
-provider = "anthropic"
-model = "claude-opus-5-5"
+provider = "groq"
+model = "openai/gpt-oss-120b"
 max_tokens = 12000
-[agents.optimizer.inference]
-effort = "low"
 
 [adjudicator]
-provider = "anthropic"
-model = "claude-opus-5-5"
+provider = "groq"
+model = "openai/gpt-oss-120b"
 max_tokens = 12000
-[adjudicator.inference]
-effort = "medium"
 
 [synthesizer]
-provider = "anthropic"
-model = "claude-opus-5-5"
+provider = "deepseek"
+model = "deepseek-flash"
 max_tokens = 16000
-[synthesizer.inference]
-effort = "medium"
 
 # --- Prices (USD per million tokens). VERIFY CURRENT PRICES before relying on cost figures. --
-# A model without an entry here is refused for real calls.
+# A model without an entry here is refused for real calls. Checked 2026-12-16:
+#   deepseek: api-docs.deepseek.com/quick_start/pricing (peak-hour, cache-miss price; off-peak is half)
+#   gemini:   aistudio.google.com/docs/pricing (paid tier; the 2027 price, which is the higher one)
+#   groq:     NOT on groq.com/pricing; figures from third-party trackers. Check console.groq.com.
+[prices."deepseek-flash"]
+input_per_mtok = 0.30
+output_per_mtok = 1.20
+
+[prices."deepseek-v4-pro"]
+input_per_mtok = 1.32
+output_per_mtok = 3.96
+
+[prices."gemini-3.8-flash"]
+input_per_mtok = 1.50
+output_per_mtok = 7.50
+
+[prices."openai/gpt-oss-120b"]
+input_per_mtok = 0.15
+output_per_mtok = 0.60
+
+[prices."openai/gpt-oss-20b"]
+input_per_mtok = 0.075
+output_per_mtok = 0.30
+
 [prices."claude-opus-5-5"]
 input_per_mtok = 4.00
 output_per_mtok = 20.00
