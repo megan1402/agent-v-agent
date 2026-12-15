@@ -98,3 +98,15 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | `./ava bench <config> --tasks N` | tested on 3 tasks with mocks (unsafe-local, and all 8 configs x 3 repeats through Docker) |
 | Real-API bench (2 tasks) | **skipped**: no credentials. Spend $0.00. |
 | Full 30-task benchmark | **not run** (needs real money; command in README) |
+
+## P7 Polish
+| Item | Status |
+|---|---|
+| README (what it is, setup, commands, adding a task, adding a provider, security caveats, VS Code auto-task, benchmark + exact full-run command) | done |
+| SECURITY.md (incl. benchmark section) | done |
+| DECISIONS.md "Review these" covers P0-P6 | done |
+| `ruff check src tests scripts` | clean (ruff 0.x at /opt/homebrew/bin/ruff; not a dependency) |
+| Fresh clone: `./ava --help` first run 18 s, second 0.45 s | verified |
+| Module size: `execution/harness.py` 446 and `models.py` 410 lines exceed ~400 | known; harness is one stdlib-only file on purpose (it is copied into the sandbox) |
+
+## Real API spend during development: $0.00 (no credentials available; every real-API step skipped and documented).

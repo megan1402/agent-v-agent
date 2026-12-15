@@ -48,6 +48,13 @@ Consequence: a candidate that forges a message on the result pipe can achieve at
 returning that value would have achieved (if it forges and then exits, the forged value is judged
 exactly as a return value; if it forges and returns, the channel is corrupted and it fails).
 
+## Benchmark
+
+- Dataset reference solutions are executed through the same runner as candidates (Docker by default), never
+  imported into the ava process.
+- The dataset file is read only by `ava.bench.heldout`; agents never receive hidden inputs or reference code.
+- A real-API benchmark refuses to start without `--confirm-spend` and prints the worst-case total first.
+
 ## Known limitations
 
 * The audit hook (`sys.addaudithook`) is defense in depth, not isolation: native extensions or
