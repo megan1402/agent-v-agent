@@ -13,3 +13,6 @@ bench/results/
 bench/data/
 *.key
 *.pem
+dist/
+build/
+*.log
