@@ -1,0 +1,221 @@
+{
+ "by_spec_version": {
+  "1": {
+   "list_key": "verdicts",
+   "label_key": "test_label",
+   "default": {
+    "verdict": "accepted",
+    "confidence": "high",
+    "reasoning": "the specification establishes this result",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once.",
+    "question_for_user": "",
+    "answer_options": []
+   },
+   "rules": [
+    {
+     "match": {
+      "args": [
+       "1h"
+      ],
+      "oracle": {
+       "kind": "exact"
+      }
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "one hour is 3600 seconds, not 3601",
+      "spec_reference": "\"h\" (hours)",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "0h0m0s"
+      ]
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "zero is a non-negative integer, so 0h0m0s is valid and the spec gives no reason to reject it",
+      "spec_reference": "Each component is a non-negative integer written in decimal digits",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       ""
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "the empty string has no component",
+      "spec_reference": "A duration is one or more components.",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "1h\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "a trailing newline is a trailing character",
+      "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "45s\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "trailing characters make the string invalid",
+      "spec_reference": "trailing newlines are not allowed",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "٣s"
+      ]
+     },
+     "reply": {
+      "verdict": "ambiguous",
+      "confidence": "med",
+      "reasoning": "'decimal digits' does not say whether non-ASCII digits such as Arabic-Indic three count",
+      "spec_reference": "written in decimal digits",
+      "question_for_user": "Do 'decimal digits' include non-ASCII digits such as '٣' (Arabic-Indic three)?",
+      "answer_options": [
+       "No: only the ASCII digits 0-9; anything else raises ValueError",
+       "Yes: any Unicode decimal digit"
+      ]
+     }
+    }
+   ]
+  },
+  "default": {
+   "list_key": "verdicts",
+   "label_key": "test_label",
+   "default": {
+    "verdict": "accepted",
+    "confidence": "high",
+    "reasoning": "the specification establishes this result",
+    "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once.",
+    "question_for_user": "",
+    "answer_options": []
+   },
+   "rules": [
+    {
+     "match": {
+      "args": [
+       "1h"
+      ],
+      "oracle": {
+       "kind": "exact"
+      }
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "one hour is 3600 seconds, not 3601",
+      "spec_reference": "\"h\" (hours)",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "0h0m0s"
+      ]
+     },
+     "reply": {
+      "verdict": "rejected",
+      "confidence": "high",
+      "reasoning": "zero is a non-negative integer, so 0h0m0s is valid and the spec gives no reason to reject it",
+      "spec_reference": "Each component is a non-negative integer written in decimal digits",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       ""
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "the empty string has no component",
+      "spec_reference": "A duration is one or more components.",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "1h\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "a trailing newline is a trailing character",
+      "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "45s\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "trailing characters make the string invalid",
+      "spec_reference": "trailing newlines are not allowed",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "٣s"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "the developer clarified that only ASCII digits are decimal digits",
+      "spec_reference": "only the ASCII digits 0-9",
+      "question_for_user": "",
+      "answer_options": []
+     }
+    }
+   ]
+  }
+ }
+}

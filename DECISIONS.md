@@ -37,5 +37,45 @@
 - **Structured output defaults: `json_object` + schema in the prompt** for DeepSeek and Groq (documented), **prompt-only for Gemini** (its OpenAI-compatible endpoint doesn't document `json_object`; forum reports say `json_schema` is sometimes ignored). Strict `json_schema` is opt-in per provider/role. The existing validation retry catches bad JSON.
 - **`reasoning_effort` and `temperature` are not sent** to these providers unless a role opts in via `capabilities`, since support differs per model.
 
+- **Bug hunt is a workflow mode (`mode["workflow"] = "hunt"`) of the same orchestrator, with no new states
+  or transitions.** It reuses the adjudication stack, sandbox, clarification flow, VERIFY and resume. The
+  developer's code is a fixed candidate `target` (new `Candidate.origin` value, so old `state.json` files
+  still load). (2026-12-17)
+- **Requirements for existing code = docstring + its doctest examples + optional `--spec` notes. Never the
+  code.** Doctest examples that are a single call with literal arguments and a literal result (or a
+  traceback) become trusted tests; other examples are skipped and listed. A missing docstring is stated
+  in the spec, so the adjudicator asks instead of guessing.
+- **In a hunt, every accepted LLM test the target fails is cross-checked** (the adversarial pipeline only
+  cross-checks tests that every candidate fails). With one candidate, its failures are exactly the claims.
+- **"Confirmed bug" rule** (open question F1 in PLAN.md): fails a trusted docstring example, OR a test
+  covered by a clarification the developer answered, OR all four of: adjudicator accepted with high
+  confidence, an independent cross-check agreed, the adjudicator's quoted clause appears verbatim in the
+  spec (whitespace/case-insensitive, at least 12 characters), and the failure reproduced on a second
+  sandbox run. Otherwise "potential bug", and the finding lists which conditions are missing. The
+  verbatim-quote check is deterministic and catches paraphrased "requirements".
+- **Flakiness check**: each failing mandatory test is re-run once on the target in a fresh sandbox; a
+  different status/exception/output makes the finding "unverified", not a bug.
+- **Timeouts and resource limits are "performance concerns"** (severity medium), not bugs, even though an
+  infinite loop is a correctness problem; the category says what was measured. Severity is a heuristic:
+  crash or wrong result = high (confirmed) / high-or-medium (potential).
+- **One finding per failing test, not per "unique bug"**: grouping by failure signature merged distinct
+  bugs in testing (a trailing-newline bug and a duplicate-unit bug both look like "expected ValueError
+  to be raised"). Duplicate tests are already merged by id with co-discoverers.
+- **Probes in a hunt are observations, not findings**: with one candidate there is nothing to disagree
+  with, so they're reported as recorded behaviour.
+- **Hunt repair (`--repair`) revalidates by re-execution only, no second attack round** (MVP cost
+  control; planned as part of a "deep" preset). It is accepted only through the existing
+  regression-checked VERIFY. Up to `max_repair_iterations` attempts.
+- **Target restrictions**: top-level, non-async function; module <= 200 KB; only standard-library imports
+  (checked with `ast` + `sys.stdlib_module_names` before anything runs). A sandbox preflight imports the
+  module once before any LLM call, so a module that fails at import costs nothing.
+- **`ava hunt` accepts one agent** (`--agents builder`), unlike `ava run` (needs 2 candidates).
+- **Exit codes reuse the state mapping**: DONE (0) = the target passes every mandatory test;
+  DONE_WITH_FAILURES (1) = it fails at least one (bugs or performance concerns), even if a repair was
+  accepted. Ambiguities alone do not fail the run.
+- **`repro_test.py` sets `sys.dont_write_bytecode`** so running it leaves no `__pycache__` next to the user's
+  file; it uses strict equality (as the judge does: `True != 1`, `3 != 3.0`).
+
 ## Log
 - P0: setuptools build backend (no extra tool), editable install with `[dev]` extras.
+- P9 (2026-12-17): bug-hunt mode; mock-only development, no paid calls, nothing committed.

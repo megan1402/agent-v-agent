@@ -1,0 +1,74 @@
+{
+ "list_key": "results",
+ "label_key": "test_label",
+ "default": {
+  "determinable": false,
+  "expected_kind": "unknown",
+  "expected_json": "",
+  "exception": "",
+  "reasoning": "not determined",
+  "spec_reference": ""
+ },
+ "rules": [
+  {
+   "match": {
+    "args": [
+     ""
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "derived from the spec",
+    "spec_reference": "A duration is one or more components."
+   }
+  },
+  {
+   "match": {
+    "args": [
+     "1h\n"
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "derived from the spec",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   }
+  },
+  {
+   "match": {
+    "args": [
+     "45s\n"
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "derived from the spec",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   }
+  },
+  {
+   "match": {
+    "args": [
+     "٣s"
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "derived from the spec",
+    "spec_reference": "only the ASCII digits 0-9"
+   }
+  }
+ ]
+}

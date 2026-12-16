@@ -267,7 +267,7 @@ class Candidate(BaseModel):
     complexity: Complexity = Field(default_factory=Complexity)
     parent_ids: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
-    origin: Literal["solve", "repair", "synth", "verify_repair"] = "solve"
+    origin: Literal["solve", "repair", "synth", "verify_repair", "target"] = "solve"  # target: code under review
     explanation: str = ""
     root_causes: list[RootCauseClaim] = Field(default_factory=list)
 

@@ -244,9 +244,10 @@ def blackbox_prompt(spec: TaskSpec) -> str:
             f"performance requirement is stated. Set target to \"\".\n\n{TEST_FORMAT}")
 
 
-def attack_prompt(spec: TaskSpec, others: list[tuple[str, str]], verify: bool = False) -> str:
+def attack_prompt(spec: TaskSpec, others: list[tuple[str, str]], verify: bool = False, hunt: bool = False) -> str:
     shown = "\n\n".join(f"## {label}\n```python\n{code}\n```" for label, code in others)
-    what = ("the CURRENT BEST implementation" if verify else "other agents' implementations")
+    what = ("the developer's implementation under review (the full module)" if hunt else
+            "the CURRENT BEST implementation" if verify else "other agents' implementations")
     return (f"{render_spec(spec)}\n\nBelow is {what}. Write up to 10 targeted tests that expose bugs in them, "
             "i.e. inputs where they violate the specification. Set target to the label (e.g. \"Candidate A\"). "
             "Each test needs a rationale and a spec_reference quote. If you suspect a problem but cannot derive "

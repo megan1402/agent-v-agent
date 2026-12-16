@@ -77,3 +77,19 @@ exactly as a return value; if it forges and returns, the channel is corrupted an
   put confidential code in a task unless you accept those providers' data policies.
 * No API key is ever passed to the sandbox (the container receives no environment
   variables; the local supervisor gets a minimal fixed environment).
+
+## Bug hunt (`ava hunt`)
+
+* The hunted module is executed only inside the sandbox (Docker by default), exactly like generated code:
+  it is treated as untrusted, never imported into the ava process. The file is parsed with `ast` on the
+  host, never executed there.
+* The function's whole module (source and docstring) is sent to the providers of the agent roles (attack
+  prompts show the code); the adjudicator receives only the docstring-derived specification and the
+  test inputs. The CLI prints which providers will receive it before a real run.
+* Prompt injection: comments or strings in the hunted code can try to steer the attacking agents. That
+  can only produce tests, and every test still goes through the deterministic checks, the blinded
+  adjudicator (which never sees the code) and execution. The docstring is the requirements source by
+  design, so text in it is treated as the developer's requirements.
+* `repro_test.py` runs your function **on your machine, outside the sandbox**, with the inputs shown in the
+  file (it says so at the top). Read it before running it if the inputs matter to you.
+* The original file is never written. A repair goes to `repaired.py` / `repair.diff` in the run folder.

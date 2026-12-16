@@ -13,6 +13,7 @@ from rich.table import Table
 
 from ava import evaluation as E
 from ava.agents.prompts import oracle_text
+from ava.findings import TARGET_ID, classify, counts, markdown_section
 from ava.models import ExecStatus, RunState, RunStateName as S, TestCase, TestStatus, Trust
 
 COLORS = {"passed": "green", "wrong_output": "red", "unexpected_exception": "magenta", "timeout": "yellow",
@@ -42,6 +43,8 @@ def verdict_line(state: RunState) -> str:
         return "AWAITING_CLARIFICATION: answer the questions with `ava clarify`, then `ava resume`."
     if ev is None:
         return f"{st.value}: {state.final_message or 'no evaluated candidate'}"
+    if state.mode.get("workflow") == "hunt":
+        return hunt_verdict(state)
     total = len(ev.passed) + len(ev.failed) + len(ev.missing)
     base = f"best candidate {state.best_candidate_id} passes {len(ev.passed)}/{total} available mandatory tests"
     if st == S.DONE:
@@ -49,6 +52,28 @@ def verdict_line(state: RunState) -> str:
     if st == S.DONE_WITH_FAILURES:
         return f"DONE_WITH_FAILURES: {base}; failing: {', '.join(ev.failed + ev.missing)}. {DISCLAIMER}"
     return f"{st.value}: {base}. {state.final_message}".strip()
+
+
+def hunt_verdict(state: RunState) -> str:
+    """One line for a bug hunt: about the developer's code, and the repair if one was accepted."""
+    st = state.current_state
+    ev = current_eval(state, TARGET_ID)
+    if ev is None:
+        return f"{st.value}: {state.final_message or 'the target was not evaluated'}"
+    c = counts(classify(state))
+    total = len(ev.passed) + len(ev.failed) + len(ev.missing)
+    found = (f"{c['confirmed_bug']} confirmed bug(s), {c['potential_bug']} potential bug(s), "
+             f"{c['performance_concern']} performance concern(s), {c['spec_ambiguity']} ambiguity(ies)")
+    line = f"{st.value}: the code passes {len(ev.passed)}/{total} mandatory tests; {found}."
+    best = state.best_candidate_id
+    if best and best != TARGET_ID:
+        bev = current_eval(state, best)
+        if bev is not None:
+            line += (f" Accepted repair {best} passes {len(bev.passed)}/{total} (see repaired.py; your file was not "
+                     "changed).")
+    elif state.mode.get("repair") and ev.failed:
+        line += " No repair was accepted."
+    return f"{line} {DISCLAIMER}"
 
 
 def candidate_columns(state: RunState) -> list[str]:
@@ -113,21 +138,23 @@ def print_summary(state: RunState, console: Console, show_code: bool = True) -> 
     by_trust = {tr: [t for t in state.all_tests() if t.trust == tr] for tr in Trust}
     for tr, ts in by_trust.items():
         console.print(f"[bold]{tr.value}[/] tests: {E.status_counts(ts) or '{}'}")
-    failed, clusters, roots = failure_sections(state)
-    console.print(f"[bold]Failed tests (best):[/] {', '.join(failed) or 'none'}")
-    console.print(f"[bold]Failure clusters (heuristic, not 'unique bugs'):[/] {len(clusters)}")
-    for c in clusters:
-        console.print(f"  - {c}")
-    console.print(f"[bold]Root causes (confirmed by re-execution):[/] {'; '.join(roots) or 'none confirmed'}")
-    scores = E.offense_defense(state.tests, state.candidates, E.index_results(state.results), state.suite)
-    if scores:
-        console.print("[bold]Offense/Defense (informational only, never decides correctness):[/] "
-                      + ", ".join(f"{a}: off {s['offense']} def {s['defense']}" for a, s in scores.items()))
+    hunt = state.mode.get("workflow") == "hunt"
+    if not hunt:  # in a bug hunt, findings (printed by the CLI) replace the candidate comparisons
+        failed, clusters, roots = failure_sections(state)
+        console.print(f"[bold]Failed tests (best):[/] {', '.join(failed) or 'none'}")
+        console.print(f"[bold]Failure clusters (heuristic, not 'unique bugs'):[/] {len(clusters)}")
+        for c in clusters:
+            console.print(f"  - {c}")
+        console.print(f"[bold]Root causes (confirmed by re-execution):[/] {'; '.join(roots) or 'none confirmed'}")
+        scores = E.offense_defense(state.tests, state.candidates, E.index_results(state.results), state.suite)
+        if scores:
+            console.print("[bold]Offense/Defense (informational only, never decides correctness):[/] "
+                          + ", ".join(f"{a}: off {s['offense']} def {s['defense']}" for a, s in scores.items()))
     for q in state.clarifications:
         console.print(f"[bold]Clarification {q.id}[/] ({q.kind}): {q.question} -> "
                       f"{q.answer or '[yellow]unanswered[/]'}")
     if show_code and state.candidates:
-        firsts = [c for c in state.candidates if c.round == 0 and c.origin == "solve"][:3]
+        firsts = [c for c in state.candidates if c.round == 0 and c.origin in ("solve", "target")][:3]
         best = [state.candidate(state.best_candidate_id)] if state.best_candidate_id else []
         panels = [Panel(Syntax(c.code, "python", line_numbers=False, word_wrap=True),
                         title=c.id + (" (final)" if c in best else ""))
@@ -144,10 +171,13 @@ def markdown(state: RunState) -> str:
     idx = E.index_results(state.results)
     cids = candidate_columns(state)
     out = [f"# Run {state.run_id}", "", f"- task: `{state.task_id}`  state: **{state.current_state.value}**",
-           f"- mode: `{json.dumps({k: v for k, v in state.mode.items() if k in ('mock', 'unsafe_local', 'non_interactive', 'runner')})}`",
+           f"- mode: `{json.dumps({k: v for k, v in state.mode.items() if k in ('workflow', 'mock', 'unsafe_local', 'non_interactive', 'runner', 'repair')})}`",
            f"- spec versions: {[s.version for s in state.spec_versions]}; suite versions: "
            f"{[(s.version, s.spec_version, len(s.test_ids)) for s in state.suite_versions]} (version, spec, #tests)",
-           "", f"**Verdict:** {verdict_line(state)}", "", "## Evaluation matrix", ""]
+           "", f"**Verdict:** {verdict_line(state)}", ""]
+    if state.mode.get("workflow") == "hunt":
+        out += markdown_section(state, classify(state))
+    out += ["## Evaluation matrix", ""]
     suite_ids = state.suite.test_ids if state.suite else []
     out.append("| test | trust | status | oracle | input | " + " | ".join(cids) + " |")
     out.append("|" + "---|" * (5 + len(cids)))
@@ -183,7 +213,8 @@ def markdown(state: RunState) -> str:
     out += ["", "## Rejected regressions", ""] + _or_none([
         f"- {r.candidate_id} vs best {r.against_best} (spec v{r.spec_version}, suite v{r.suite_version}): "
         f"{r.reason}; regressed: {r.regressed_tests}" for r in state.rejected_regressions])
-    scores = E.offense_defense(state.tests, state.candidates, idx, state.suite)
+    scores = {} if state.mode.get("workflow") == "hunt" else E.offense_defense(state.tests, state.candidates, idx,
+                                                                                state.suite)
     out += ["", "## Offense / Defense (informational only)", ""] + [f"- {a}: offense {s['offense']}, defense {s['defense']}"
                                                                      for a, s in scores.items()]
     out += ["", "## Candidates", ""]

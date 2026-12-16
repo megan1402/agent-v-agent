@@ -43,11 +43,27 @@ def start(task_dir: Path, runs_dir: Path, interactive: bool = False, cfg: Option
     return Orchestrator(state, store, cfg, {"mock": provider}, _runner, interactive=interactive), provider
 
 
+def start_hunt(file: Path, runs_dir: Path, interactive: bool = False, repair: bool = False,
+               cfg: Optional[AppConfig] = None, fixtures: Optional[Path] = None, function: Optional[str] = None,
+               agents: tuple[str, ...] = ("builder", "skeptic")) -> tuple[Orchestrator, MockProvider]:
+    from ava.hunt import new_hunt_state
+    from ava.target import load_target
+
+    cfg = cfg or mock_config()
+    target = load_target(file, function)
+    store = RunStore.create(runs_dir, target.spec.task_id)
+    fixtures = fixtures or target.path.parent / "mock"
+    state = new_hunt_state(store.run_id, target, cfg, list(agents), repair,
+                           {"mock": True, "unsafe_local": True, "non_interactive": not interactive}, fixtures)
+    provider = MockProvider(fixtures)
+    return Orchestrator(state, store, cfg, {"mock": provider}, _runner, interactive=interactive), provider
+
+
 def resume(store_root: Path, interactive: bool = True, cfg: Optional[AppConfig] = None,
            fixtures: Optional[Path] = None) -> tuple[Orchestrator, MockProvider]:
     store = RunStore(store_root)
     state = store.load_state()
-    provider = MockProvider(fixtures or Path(state.task_dir) / "mock")
+    provider = MockProvider(fixtures or Path(state.mode.get("mock_dir") or Path(state.task_dir) / "mock"))
     return Orchestrator(state, store, cfg or mock_config(), {"mock": provider}, _runner,
                         interactive=interactive), provider
 

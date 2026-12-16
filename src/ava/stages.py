@@ -6,6 +6,7 @@ Handlers are idempotent so that a run can resume from state.json after a crash o
 from __future__ import annotations
 
 import asyncio
+import time
 from typing import Any, Awaitable, Callable, Optional
 
 from ava import adjudication as A
@@ -112,16 +113,30 @@ class Stages:
 
     # ------------------------------------------------------------------ handlers
 
+    def llm_roles(self) -> list[str]:
+        """Roles this run may call (validated at INTAKE)."""
+        return [*self.state.agents, "adjudicator", "synthesizer"]
+
     async def intake(self) -> S:
         self.store.save_spec(self.state.spec)
-        roles = [*self.state.agents, "adjudicator", "synthesizer"]
+        roles = self.llm_roles()
         validated = set(self._done("validated_models"))
+        todo: dict[str, str] = {}  # provider:model -> first role using it
         for name in roles:
             role = self.cfg.role(name)
-            if role.provider != "mock" and f"{role.provider}:{role.model}" not in validated:
+            key = f"{role.provider}:{role.model}"
+            if role.provider != "mock" and key not in validated and key not in todo:
+                todo[key] = name
+        if todo:
+            self.log(f"checking {len(todo)} model(s) with one tiny call each: {', '.join(todo)}")
+
+            async def check(key: str, name: str) -> None:
+                start = time.monotonic()
                 await self.llm.validate_model(name)
-                self._done("validated_models").append(f"{role.provider}:{role.model}")
-                validated.add(f"{role.provider}:{role.model}")
+                self._done("validated_models").append(key)
+                self.log(f"{key} answered in {time.monotonic() - start:.1f}s")
+
+            await asyncio.gather(*(check(k, n) for k, n in todo.items()))
         return S.GENERATE
 
     async def generate(self) -> S:
@@ -259,21 +274,30 @@ class Stages:
                 probe.status = TestStatus.UNRESOLVED
         return added
 
-    async def _crosscheck(self) -> bool:
+    def crosscheck_targets(self) -> list[TestCase]:
+        """Accepted LLM-adjudicated tests that get a second, independent adjudication: here, the ones every
+        candidate fails (a test nobody passes is as likely to be wrong as all the candidates)."""
         st, idx, cids = self.state, self.idx(), self.cand_ids()
-        disputed = [t for t in st.tests if t.status == TestStatus.ACCEPTED and t.trust == Trust.LLM_ADJUDICATED
-                    and not t.is_probe and not t.crosschecked and len(cids) >= 2 and E.all_fail(t.id, cids, idx)]
+        return [t for t in st.tests if t.status == TestStatus.ACCEPTED and t.trust == Trust.LLM_ADJUDICATED
+                and not t.is_probe and not t.crosschecked and len(cids) >= 2 and E.all_fail(t.id, cids, idx)]
+
+    crosscheck_flags = ("disputed: failed every candidate", "possible shared bug")
+
+    async def _crosscheck(self) -> bool:
+        st = self.state
+        disputed = self.crosscheck_targets()
+        why, agreed = self.crosscheck_flags
         for t in disputed:
             t.status = TestStatus.DISPUTED
-            t.flags.append("disputed: failed every candidate")
+            t.flags.append(why)
             t.crosschecked = True
         for tid, (agree, adj) in (await A.crosscheck(self.llm, st.spec, disputed)).items():
             t = st.test(tid)
             A.apply(t, adj)
             if agree:
-                t.flags.append("possible shared bug")
+                t.flags.append(agreed)
         if disputed:
-            self.log(f"cross-checked {len(disputed)} disputed test(s)")
+            self.log(f"cross-checked {len(disputed)} test(s) with an independent adjudication")
         return False
 
     def ensure_suite(self) -> TestSuite:

@@ -1,0 +1,42 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"45s\\n\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "`$` in the pattern also matches just before a trailing newline",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   },
+   {
+    "args_json": "[\"1h\\n\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "same `$` problem",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   },
+   {
+    "args_json": "[\"1h",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "broken JSON",
+    "spec_reference": ""
+   }
+  ]
+ }
+}

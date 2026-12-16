@@ -30,10 +30,10 @@ async def solve(llm: LLM, agent: str, spec: TaskSpec, cid: str, round_: int,
 
 
 async def blackbox(llm: LLM, agent: str, spec: TaskSpec, iteration: int,
-                   meta: Optional[dict[str, Any]] = None) -> tuple[list[TestCase], bool]:
+                   meta: Optional[dict[str, Any]] = None, hunt: bool = False) -> tuple[list[TestCase], bool]:
     """Black-box tests from the spec only (never sees any solution). Returns (tests, ok)."""
     role = llm.cfg.role(agent).role
-    out, _ = await llm.call(agent, "blackbox", system_prompt(role), P.blackbox_prompt(spec), P.TestsOut,
+    out, _ = await llm.call(agent, "blackbox", system_prompt(role, hunt), P.blackbox_prompt(spec), P.TestsOut,
                             meta={"spec_version": spec.version, **(meta or {})})
     if out is None:
         return [], False
@@ -41,14 +41,14 @@ async def blackbox(llm: LLM, agent: str, spec: TaskSpec, iteration: int,
 
 
 async def attack(llm: LLM, agent: str, spec: TaskSpec, targets: list[Candidate], phase: Phase, iteration: int,
-                 stage: str = "attack") -> tuple[list[TestCase], dict[str, str], bool]:
+                 stage: str = "attack", hunt: bool = False) -> tuple[list[TestCase], dict[str, str], bool]:
     """Targeted tests against anonymized candidates. Returns (tests, label->candidate id, ok)."""
     role = llm.cfg.role(agent).role
     names = labels(len(targets))
     mapping = dict(zip(names, (c.id for c in targets), strict=True))
     shown = [(n, c.code) for n, c in zip(names, targets, strict=True)]
-    prompt = P.attack_prompt(spec, shown, verify=(phase == Phase.VERIFICATION))
-    out, _ = await llm.call(agent, stage, system_prompt(role), prompt, P.TestsOut,
+    prompt = P.attack_prompt(spec, shown, verify=(phase == Phase.VERIFICATION), hunt=hunt)
+    out, _ = await llm.call(agent, stage, system_prompt(role, hunt), prompt, P.TestsOut,
                             meta={"spec_version": spec.version, "iteration": iteration, "labels": mapping})
     if out is None:
         return [], mapping, False

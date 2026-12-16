@@ -119,4 +119,23 @@ Status legend: **implemented** (code exists) · **tested** (automated tests prov
 | Bench summary names provider:model per role | done | test_p6 needle |
 | Real calls with these providers | NOT VERIFIED | first attempt failed on TLS before the fix; $0.00 spent |
 
-## Real API spend during development: $0.00 (no credentials available; every real-API step skipped and documented).
+## P9 Bug-hunt MVP (2026-12-17, uncommitted: user commits)
+Plan and gap analysis: [PLAN.md](PLAN.md). All tests in `tests/test_p9_hunt.py` (mock providers).
+| Criterion (brief §24) | Status | Evidence |
+|---|---|---|
+| Accepts existing Python code (`ava hunt FILE --function NAME`) | done | target-loading tests; CLI test |
+| Requirements from docstring + doctest examples (trusted) + `--spec`; code never used as spec | done | `test_target_spec_comes_from_the_docstring_only` |
+| Unsupported targets refused with a reason (non-stdlib/relative imports, async, several functions, import-time failure) before any LLM call | done | `test_target_refusals`, `test_a_module_that_cannot_import_fails_before_any_llm_call` |
+| Multiple agents generate adversarial tests (black-box from the spec only; attack with the code) | done | `test_no_implementation_is_written_and_the_adjudicator_never_sees_code` |
+| Tests validated and executed safely | done | same stack as `ava run`; Docker sandbox test passes for real |
+| Reproducible findings distinguished from speculative ones (7 categories, evidence listed, re-run check) | done | `test_findings_are_classified_by_evidence`, `test_flaky_failures_are_unverified_not_bugs` |
+| Ambiguities never classified as confirmed bugs; a developer answer can confirm them | done | `test_clarification_turns_an_ambiguity_into_a_developer_confirmed_bug` |
+| Repair revalidated against trusted + accepted tests; best validated version kept on regression | done | `test_repair_is_validated_and_the_original_is_untouched`, `test_a_regressing_repair_is_rejected_and_the_target_stays_best` |
+| Original file never modified | done | sha/contents checked in tests |
+| `findings.json` + runnable `repro_test.py` (fails on the buggy code, passes on a fixed one) | done | `test_findings_json_and_repro_tests` |
+| Crash/resume, clarify, show work for hunts | done | `test_hunt_survives_a_hard_crash_and_resumes`, CLI tests |
+| Existing `ava run` / bench behaviour unchanged | done | full suite + `test_existing_task_runs_are_unaffected_by_hunt_mode` |
+| Real-model hunt | NOT RUN (no paid calls without your approval) | command in the README |
+| Conflict records, collaborative resolution, hybrid mode, roles-as-lists, presets, MCP, GitHub Action | planned | PLAN.md phases 2-9 |
+
+## Real API spend by Claude during development: $0.00. Real runs since 2026-12-16 were started by the user (e.g. run 20261216-014659, $0.059) and are not counted here.

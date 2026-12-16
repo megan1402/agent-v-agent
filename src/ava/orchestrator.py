@@ -20,7 +20,7 @@ from ava.models import FINAL_STATES, BudgetState, Event, RunState, RunStateName 
 from ava.providers.base import Provider
 from ava.stages import FatalRunError
 from ava.store import RunStore
-from ava.workflows import WorkflowStages
+from ava.hunt import HuntStages
 
 _ANY = {S.BUDGET_EXHAUSTED, S.CANCELLED, S.FAILED}
 TRANSITIONS: dict[S, set[S]] = {
@@ -65,7 +65,7 @@ class Orchestrator:
         self._log = log or (lambda state, msg: None)
         self.budget = Budget(state.budget, cfg.prices)
         self.llm = LLM(cfg, self.budget, providers, record=self._record, concurrency=cfg.concurrency)
-        self.stages = WorkflowStages(state, store, cfg, self.llm, runner, interactive, self.log)
+        self.stages = HuntStages(state, store, cfg, self.llm, runner, interactive, self.log)
         self.handlers: dict[S, Callable[[], Awaitable[S]]] = {
             S.INTAKE: self.stages.intake, S.GENERATE: self.stages.generate, S.ATTACK: self.stages.attack,
             S.EXECUTE: self.stages.execute, S.ADJUDICATE: self.stages.adjudicate,

@@ -1,6 +1,7 @@
 # agent-v-agent (`ava`)
 
-Adversarial multi-agent code generation for small, well-specified Python functions.
+Adversarial multi-agent code generation for small, well-specified Python functions, and bug hunting in
+existing ones (`ava hunt`, below).
 
 Several LLM agents (builder, skeptic, optionally optimizer) independently write a solution and black-box
 tests from a task specification. Then they attack each other's code with targeted tests. Every generated
@@ -54,6 +55,7 @@ override keeps the role's provider.
 ./ava run examples/parse_duration                      # real API, Docker sandbox, may pause with questions
 ./ava run examples/parse_duration --mock --unsafe-local --non-interactive   # offline demo, no sandbox
 ./ava run <task> --agents builder,skeptic,optimizer --budget 1.50
+./ava hunt <file.py> --function <name> [--repair]       # review existing code (see Bug hunt)
 ./ava clarify <run-id>                                 # answer the batch (prompted), or:
 ./ava clarify <run-id> --answer q1=1 --answer q2="free text"
 ./ava resume <run-id>                                  # continue after questions, Ctrl-C or a crash
@@ -70,6 +72,48 @@ Each run writes `runs/<YYYYmmdd-HHMMSS>_<task>/`. It holds `state.json` (enough 
 response of every LLM call), `results.jsonl`, captured stdout/stderr and `report.md`.
 
 `--non-interactive` never pauses. Ambiguous tests are excluded and reported as unresolved.
+
+## Bug hunt: review existing code
+
+```bash
+./ava hunt path/to/module.py --function my_func      # agents try to prove bugs in YOUR function
+./ava hunt path/to/module.py -f my_func --spec notes.md --repair
+./ava hunt examples/bughunt/durations.py --mock --non-interactive --repair   # free offline demo
+```
+
+Nobody writes an implementation. Your function is the only candidate, and every agent tries to
+prove it wrong:
+
+1. **Requirements** come only from what you wrote down: the docstring, its `>>>` examples (these become
+   trusted tests) and an optional `--spec` notes file. The code is never treated as its own
+   specification. With no docstring, almost every claim can only become a question for you.
+2. **Black-box tests** are written from those requirements alone, without seeing the code. **Attack
+   tests** are written by agents that read your whole module.
+3. Every test is validated by the same layers as in `ava run`: deterministic checks, then a blinded
+   adjudicator, then an **independent cross-check** of every accepted test your code fails. It runs in
+   the Docker sandbox, and each failure is **re-run** on a fresh sandbox to catch flaky results.
+4. Each claim becomes a **finding**:
+
+| Category | Meaning |
+|---|---|
+| confirmed bug | Fails a docstring example, or a requirement you confirmed when asked, or: the adjudicator accepted it with high confidence, an independent cross-check agreed, the quoted requirement appears verbatim in your docstring, and the failure reproduced |
+| potential bug | Fails an accepted test, but one of those conditions is missing (the finding says which) |
+| performance concern | Timeout or resource limit on a valid input |
+| specification ambiguity | Your code's behaviour only counts as wrong under a requirement you never wrote down. `ava` asks you (or with `--non-interactive`, reports it) |
+| unverified | The failure did not reproduce consistently |
+| invalid | A claimed bug that did not hold up (the test was rejected), with the reason |
+| security concern | Reserved: not detected yet |
+
+The run folder gets `findings.json` (machine-readable, format `ava-findings/1`), `repro_test.py` (one
+test per bug, which **fails while the bug is present**: `python repro_test.py` or `pytest`; it runs your
+code on your machine) and a findings section in `report.md`. With `--repair`, the synthesizer proposes a
+fix. It is accepted only if it passes every test your code passes (no regressions) and is written to
+`repaired.py` + `repair.diff`. **Your file is never modified.** Exit codes: 0 no failing mandatory
+test, 1 bugs found, 3 waiting for your answers (`ava clarify` / `ava resume` work as for `ava run`).
+
+Current limits: one top-level function at a time, in a self-contained module that imports only the
+standard library; arguments must be JSON-encodable (no objects, files or classes). The function's
+source and docstring are sent to the providers of the roles you use.
 
 ## Execution and security
 
@@ -191,5 +235,6 @@ import it.
 ```bash
 .venv/bin/python -m pytest -q          # all tests use mock providers; Docker tests skip if Docker is absent
 .venv/bin/python scripts/make_fixtures.py && .venv/bin/python scripts/make_bench_fixtures.py
+.venv/bin/python scripts/make_hunt_fixtures.py   # examples/bughunt/mock
 ruff check src tests scripts           # if ruff is installed (not a dependency)
 ```

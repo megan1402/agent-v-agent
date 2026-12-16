@@ -1,0 +1,78 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[\"1h\\n\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "trailing newline is a trailing character",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   },
+   {
+    "args_json": "[\" 1h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "leading space",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+   },
+   {
+    "args_json": "[\"1H\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "unit letters are lowercase",
+    "spec_reference": "\"h\" (hours)"
+   },
+   {
+    "args_json": "[\"\\u0663s\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "Arabic-Indic digit three is not an ASCII digit",
+    "spec_reference": "written in decimal digits"
+   },
+   {
+    "args_json": "[\"99999999999999999999h\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "probe",
+    "expected_json": "",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "very large component",
+    "spec_reference": ""
+   },
+   {
+    "args_json": "[\"\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "empty string",
+    "spec_reference": "A duration is one or more components."
+   }
+  ]
+ }
+}

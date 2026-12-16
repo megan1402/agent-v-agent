@@ -33,6 +33,21 @@ ROLES: dict[str, str] = {
 }
 
 
-def system_prompt(role: str) -> str:
-    """System prompt for a role name (falls back to the builder priorities)."""
-    return ROLES.get(role, ROLES["builder"])
+HUNT_COMMON = (
+    "You are one of several independent agents reviewing an EXISTING Python function written by a developer. "
+    "Your job is to find inputs where it violates its written specification (its docstring, its examples and "
+    "the developer's notes), and to prove each one with a runnable test. Every test you write is judged for "
+    "validity against that specification by a separate adjudicator, so a test is only useful if the "
+    "specification clearly supports its expected result. The code is what is under test: never treat what "
+    "the code does as a requirement. When you are unsure what the exact expected result is, write a PROBE "
+    "(oracle_kind=\"probe\", no expected value) instead of guessing. Never invent requirements that the "
+    "specification does not state."
+)
+
+
+def system_prompt(role: str, hunt: bool = False) -> str:
+    """System prompt for a role name (falls back to the builder priorities). ``hunt``: reviewing existing code."""
+    text = ROLES.get(role, ROLES["builder"])
+    if hunt and text.startswith(COMMON):
+        text = HUNT_COMMON + text[len(COMMON):]
+    return text
