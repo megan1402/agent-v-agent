@@ -237,3 +237,38 @@ def test_tls_context_verifies_certificates() -> None:
 
     ctx = tls_context()
     assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+
+
+def test_requests_send_a_user_agent() -> None:
+    # Regression: Groq's firewall answered urllib's default "Python-urllib" agent with 403 / Cloudflare 1010.
+    t = FakeTransport(ok("{}"))
+    asyncio.run(provider(t).complete(req()))
+    assert not t.calls[0][1]["User-Agent"].startswith("Python-urllib")
+
+
+def test_firewall_block_is_not_reported_as_a_bad_key() -> None:
+    t = FakeTransport((403, b"error code: 1010"))
+    with pytest.raises(ProviderError, match="firewall") as e:
+        asyncio.run(provider(t).complete(req()))
+    assert "API key" not in str(e.value)
+
+
+def test_validation_ping_times_out(monkeypatch) -> None:
+    # Regression: a slow provider held a real run at the validation step for minutes with no output.
+    import ava.llm as llm_mod
+
+    monkeypatch.setattr(llm_mod, "VALIDATE_TIMEOUT_S", 0.2)
+
+    class Slow:
+        name = "deepseek"
+
+        def capabilities(self, model, overrides):
+            return Capabilities(structured_output="prompt")
+
+        async def complete(self, req, caps=None):
+            await asyncio.sleep(5)
+
+    cfg = load_config(env={})
+    llm = LLM(cfg, Budget(BudgetState(max_cost_usd=1.0, max_total_tokens=10**7), cfg.prices), {"deepseek": Slow()})
+    with pytest.raises(ConfigError, match="did not answer"):
+        asyncio.run(llm.validate_model("builder"))

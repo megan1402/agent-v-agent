@@ -19,6 +19,7 @@ from ava.models import Usage
 from ava.providers.base import LLMRequest, Provider, ProviderError
 
 T = TypeVar("T", bound=BaseModel)
+VALIDATE_TIMEOUT_S = 90.0
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
@@ -134,9 +135,13 @@ class LLM:
         req = LLMRequest(system="Reply with {}.", user="ping", schema={}, schema_name="", max_tokens=16,
                          model=role.model, meta={"stage": "validate", "agent": role_name})
         reservation = self.budget.reserve(role.model, 20, 16, "validate", role_name)
+        caps = provider.capabilities(role.model, {"structured_output": "prompt", "supports_effort": False})
         try:
-            resp = await provider.complete(req, provider.capabilities(role.model, {"structured_output": "prompt",
-                                                                                   "supports_effort": False}))
+            resp = await asyncio.wait_for(provider.complete(req, caps), VALIDATE_TIMEOUT_S)  # type: ignore[call-arg]
+        except asyncio.TimeoutError as e:
+            self.budget.settle(reservation, 20, 16, VALIDATE_TIMEOUT_S * 1000)  # may still be billed: worst case
+            raise ConfigError(f"[{role_name}] {role.provider}:{role.model} did not answer a one-word request within "
+                              f"{VALIDATE_TIMEOUT_S:.0f}s; the provider is overloaded or the model is wrong") from e
         except ProviderError as e:
             self.budget.release(reservation)
             raise ConfigError(f"[{role_name}] validation call to {role.provider}:{role.model} failed: {e}") from e

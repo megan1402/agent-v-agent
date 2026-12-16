@@ -369,27 +369,36 @@ def similar(a: str, b: str, threshold: float = 0.6) -> bool:
 
 
 def consolidate(ambiguous: list[TestCase], conflicts: list[Clarification], spec_version: int) -> list[Clarification]:
-    """ONE batch of questions; near-duplicates merged (their affected tests combined)."""
-    raw: list[Clarification] = list(conflicts)
-    for t in ambiguous:
-        adj = t.adjudication
-        q = (adj.question_for_user if adj else None) or (
-            f"What should happen for input args={json.dumps(t.input.args)}? A proposed test expects "
-            f"{P.oracle_text(t.oracle)}.")
-        opts = (adj.answer_options if adj and adj.answer_options else
-                [f"Yes: {P.oracle_text(t.oracle)}", "No, something else", "Unspecified: drop such tests"])
-        raw.append(Clarification(id="", question=q, options=opts[:4], affects_test_ids=[t.id],
-                                 spec_version_from=spec_version))
+    """ONE batch of questions. Ambiguous tests are merged only when they share the exact same input (questions
+    about different inputs look alike textually, so text similarity would wrongly merge them); spec conflicts
+    are merged by text similarity."""
     merged: list[Clarification] = []
-    for c in raw:
-        twin = next((m for m in merged if m.kind == c.kind and similar(m.question, c.question)), None)
+    for c in conflicts:
+        twin = next((m for m in merged if similar(m.question, c.question)), None)
         if twin is None:
             merged.append(c.model_copy(deep=True))
         else:
             twin.affects_test_ids += [i for i in c.affects_test_ids if i not in twin.affects_test_ids]
-            for o in c.options:
-                if len(twin.options) < 4 and all(not similar(o, x, 0.8) for x in twin.options):
-                    twin.options.append(o)
+    by_input: dict[str, Clarification] = {}
+    for t in ambiguous:
+        key = json.dumps([t.input.args, t.input.kwargs], sort_keys=True, default=repr)
+        adj = t.adjudication
+        opts = (adj.answer_options if adj and adj.answer_options else
+                [f"Yes: {P.oracle_text(t.oracle)}", "No, something else", "Unspecified: drop such tests"])
+        twin = by_input.get(key)
+        if twin is None:
+            q = (adj.question_for_user if adj else None) or (
+                f"What should happen for input args={json.dumps(t.input.args)}? A proposed test expects "
+                f"{P.oracle_text(t.oracle)}.")
+            twin = by_input[key] = Clarification(id="", question=q, options=opts[:4], affects_test_ids=[t.id],
+                                                 spec_version_from=spec_version)
+            merged.append(twin)
+            continue
+        if t.id not in twin.affects_test_ids:
+            twin.affects_test_ids.append(t.id)
+        for o in [f"Yes: {P.oracle_text(t.oracle)}", *opts]:
+            if len(twin.options) < 4 and all(not similar(o, x, 0.8) for x in twin.options):
+                twin.options.append(o)
     for i, c in enumerate(merged, 1):
         c.id = f"q{i}"
     return merged

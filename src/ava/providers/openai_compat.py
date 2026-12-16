@@ -18,6 +18,8 @@ from typing import Any, Callable, Optional
 from ava.providers.base import Capabilities, LLMRequest, LLMResponse, ProviderError
 
 RETRY_STATUS = {429, 500, 502, 503, 504}
+# urllib's default "Python-urllib/x.y" is blocked by some providers' firewalls (Groq: Cloudflare error 1010).
+USER_AGENT = "ava-agent-v-agent/0.1"
 STOP_REASONS = {"length": "max_tokens", "stop": "end_turn", "content_filter": "refusal"}
 
 # (url, headers, body bytes, timeout) -> (status, response body bytes). Replaced in tests.
@@ -105,7 +107,8 @@ class OpenAICompatProvider:
     async def complete(self, req: LLMRequest, caps: Capabilities | None = None) -> LLMResponse:
         caps = caps or self.capabilities(req.model, {})
         payload = json.dumps(self.build_body(req, caps)).encode()
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._key}"}
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._key}",
+                   "User-Agent": USER_AGENT, "Accept": "application/json"}
         start = time.monotonic()
         status, raw = 0, b""
         for attempt in range(self.max_retries + 1):
@@ -142,6 +145,9 @@ class OpenAICompatProvider:
 
 def _status_error(name: str, model: str, status: int, raw: bytes) -> ProviderError:
     detail = raw[:500].decode(errors="replace")
+    if status == 403 and "error code: 1010" in detail:
+        return ProviderError(f"{name}: blocked by the provider's firewall (HTTP 403, Cloudflare 1010), "
+                             "not a key problem")
     if status in (401, 403):
         return ProviderError(f"{name}: authentication failed (HTTP {status}): check the API key ({detail})")
     if status == 404:

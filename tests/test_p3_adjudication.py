@@ -303,3 +303,19 @@ def test_report_md_contents(pd_run) -> None:
                    "estimated/reserved", "evidence, not proof"]:
         assert needle in text, needle
     assert "correct." not in text.lower().replace("not proof of correctness.", "")
+
+
+def test_questions_about_different_inputs_are_never_merged() -> None:
+    # Regression (real run 2026-12-16): default questions for "0s", "1m1h" and others differ only in the
+    # input, so text similarity merged them into one "0s" question offering another input's answer
+    # ("Yes: returns 9639"), and the other inputs were only asked about in a second round.
+    tests = [_tc("0s", 0), _tc("1m1h", 3660), _tc("2h41m", 9639), _tc("0s", 1, "skeptic")]
+    for t in tests:
+        t.adjudication = Adjudication(verdict="ambiguous")
+    qs = consolidate(tests, [], 1)
+    assert len(qs) == 3
+    zero = next(q for q in qs if '"0s"' in q.question)
+    assert zero.affects_test_ids == [tests[0].id, tests[3].id]
+    assert not any("9639" in o for o in zero.options)
+    assert "Yes: returns 0" in zero.options and "Yes: returns 1" in zero.options  # both proposals offered
+    assert all(len({json.dumps(t.input.args) for t in tests if t.id in q.affects_test_ids}) == 1 for q in qs)
