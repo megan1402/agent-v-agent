@@ -9,7 +9,10 @@
     "reasoning": "the specification establishes this result",
     "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once.",
     "question_for_user": "",
-    "answer_options": []
+    "answer_options": [],
+    "requirement_basis": "explicit",
+    "premises": [],
+    "derivation": ""
    },
    "rules": [
     {
@@ -57,7 +60,10 @@
       "reasoning": "the empty string has no component",
       "spec_reference": "A duration is one or more components.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "explicit",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -72,7 +78,10 @@
       "reasoning": "a trailing newline is a trailing character",
       "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "explicit",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -84,10 +93,34 @@
      "reply": {
       "verdict": "accepted",
       "confidence": "high",
-      "reasoning": "trailing characters make the string invalid",
-      "spec_reference": "trailing newlines are not allowed",
+      "reasoning": "the newline is not part of any component",
+      "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "derived",
+      "premises": [
+       "Each component is a non-negative integer written in decimal digits, immediately followed by a unit letter",
+       "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+      ],
+      "derivation": "A newline is neither a digit nor a unit letter, so after the component '45s' it is a trailing character; strings with trailing characters are invalid and raise ValueError."
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "parsers conventionally reject whitespace-only input",
+      "spec_reference": "whitespace-only input is not a valid duration",
+      "question_for_user": "",
+      "answer_options": [],
+      "requirement_basis": "inferred",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -119,7 +152,10 @@
     "reasoning": "the specification establishes this result",
     "spec_reference": "Components appear in the order h, m, s, and each unit appears at most once.",
     "question_for_user": "",
-    "answer_options": []
+    "answer_options": [],
+    "requirement_basis": "explicit",
+    "premises": [],
+    "derivation": ""
    },
    "rules": [
     {
@@ -167,7 +203,10 @@
       "reasoning": "the empty string has no component",
       "spec_reference": "A duration is one or more components.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "explicit",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -182,7 +221,10 @@
       "reasoning": "a trailing newline is a trailing character",
       "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "explicit",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -194,10 +236,34 @@
      "reply": {
       "verdict": "accepted",
       "confidence": "high",
-      "reasoning": "trailing characters make the string invalid",
-      "spec_reference": "trailing newlines are not allowed",
+      "reasoning": "the newline is not part of any component",
+      "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError.",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "derived",
+      "premises": [
+       "Each component is a non-negative integer written in decimal digits, immediately followed by a unit letter",
+       "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
+      ],
+      "derivation": "A newline is neither a digit nor a unit letter, so after the component '45s' it is a trailing character; strings with trailing characters are invalid and raise ValueError."
+     }
+    },
+    {
+     "match": {
+      "args": [
+       "\n"
+      ]
+     },
+     "reply": {
+      "verdict": "accepted",
+      "confidence": "high",
+      "reasoning": "parsers conventionally reject whitespace-only input",
+      "spec_reference": "whitespace-only input is not a valid duration",
+      "question_for_user": "",
+      "answer_options": [],
+      "requirement_basis": "inferred",
+      "premises": [],
+      "derivation": ""
      }
     },
     {
@@ -212,7 +278,10 @@
       "reasoning": "the developer clarified that only ASCII digits are decimal digits",
       "spec_reference": "only the ASCII digits 0-9",
       "question_for_user": "",
-      "answer_options": []
+      "answer_options": [],
+      "requirement_basis": "explicit",
+      "premises": [],
+      "derivation": ""
      }
     }
    ]

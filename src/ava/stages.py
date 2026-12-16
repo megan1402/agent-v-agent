@@ -12,7 +12,7 @@ from typing import Any, Awaitable, Callable, Optional
 from ava import adjudication as A
 from ava import evaluation as E
 from ava.agents import calls
-from ava.config import AppConfig
+from ava.config import AppConfig, run_roles
 from ava.execution import ExecLimits, Runner, run_and_judge
 from ava.llm import LLM
 from ava.models import (Adjudication, Candidate, Clarification, Evaluation, ExecStatus, Phase, RunState, RunStateName as S, TestCase, TestStatus, TestSuite, Trust)
@@ -115,7 +115,7 @@ class Stages:
 
     def llm_roles(self) -> list[str]:
         """Roles this run may call (validated at INTAKE)."""
-        return [*self.state.agents, "adjudicator", "synthesizer"]
+        return run_roles(self.state.agents)
 
     async def intake(self) -> S:
         self.store.save_spec(self.state.spec)
@@ -209,7 +209,8 @@ class Stages:
         to_llm = [t for t in st.tests if t.status == TestStatus.PENDING]
         if to_llm:
             verdicts = await A.llm_adjudicate(self.llm, spec, to_llm, self.cfg.llm_batch_size,
-                                              seed=f"{st.run_id}-{spec.version}-{len(st.tests)}")
+                                              seed=f"{st.run_id}-{spec.version}-{len(st.tests)}",
+                                              grounded=self.grounded_adjudication)
             for t in to_llm:
                 adj = verdicts.get(t.id) or Adjudication(
                     verdict="ambiguous", confidence="low", reasoning="adjudicator returned no verdict",
@@ -282,6 +283,7 @@ class Stages:
                 and not t.is_probe and not t.crosschecked and len(cids) >= 2 and E.all_fail(t.id, cids, idx)]
 
     crosscheck_flags = ("disputed: failed every candidate", "possible shared bug")
+    grounded_adjudication = False  # ask the adjudicator HOW each requirement follows from the spec (bug hunts)
 
     async def _crosscheck(self) -> bool:
         st = self.state

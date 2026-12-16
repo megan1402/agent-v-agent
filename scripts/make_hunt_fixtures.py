@@ -7,6 +7,7 @@ EMPTY_ONE = "A duration is one or more components."
 TRAILING = "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
 ORDER = "Components appear in the order h, m, s, and each unit appears at most once."
 NONNEG = "Each component is a non-negative integer written in decimal digits"
+COMPONENT = "Each component is a non-negative integer written in decimal digits, immediately followed by a unit letter"
 
 
 def t(arg, kind, expected="", exception="", target="", rationale="", ref="", args_json=None):
@@ -46,14 +47,19 @@ write("attack__builder.json", {"response": {"tests": [
 write("attack__skeptic.json", {"response": {"tests": [
     t("0h0m0s", "raises", exception="ValueError", target="Candidate A",
       rationale="a zero duration should be rejected", ref="non-negative integer"),
+    t("\n", "raises", exception="ValueError", target="Candidate A",
+      rationale="`$` matches before the newline and every group is optional", ref=TRAILING),
 ]}})
 
 ACCEPT = {"verdict": "accepted", "confidence": "high", "reasoning": "the specification establishes this result",
-          "spec_reference": ORDER, "question_for_user": "", "answer_options": []}
+          "spec_reference": ORDER, "question_for_user": "", "answer_options": [],
+          "requirement_basis": "explicit", "premises": [], "derivation": ""}
 
 
-def accept(ref, conf="high", why="the specification establishes this result"):
-    return {**ACCEPT, "spec_reference": ref, "confidence": conf, "reasoning": why}
+def accept(ref, conf="high", why="the specification establishes this result", basis="explicit", premises=(),
+           derivation=""):
+    return {**ACCEPT, "spec_reference": ref, "confidence": conf, "reasoning": why, "requirement_basis": basis,
+            "premises": list(premises), "derivation": derivation}
 
 
 def rules(v2):
@@ -67,8 +73,15 @@ def rules(v2):
                    "question_for_user": "", "answer_options": []}},
         {"match": {"args": [""]}, "reply": accept(EMPTY_ONE, why="the empty string has no component")},
         {"match": {"args": ["1h\n"]}, "reply": accept(TRAILING, why="a trailing newline is a trailing character")},
-        {"match": {"args": ["45s\n"]}, "reply": accept("trailing newlines are not allowed",
-                                                       why="trailing characters make the string invalid")},
+        # derived: follows from two clauses, each quoted word for word
+        {"match": {"args": ["45s\n"]}, "reply": accept(
+            TRAILING, why="the newline is not part of any component", basis="derived", premises=[COMPONENT, TRAILING],
+            derivation="A newline is neither a digit nor a unit letter, so after the component '45s' it is a "
+                       "trailing character; strings with trailing characters are invalid and raise ValueError.")},
+        # inferred: the adjudicator grounds it in a convention, not in the docstring
+        {"match": {"args": ["\n"]}, "reply": accept(
+            "whitespace-only input is not a valid duration", basis="inferred",
+            why="parsers conventionally reject whitespace-only input")},
     ]
     if v2:
         r.append({"match": {"args": ["٣s"]}, "reply": accept(
@@ -96,6 +109,7 @@ write("crosscheck.json", {"list_key": "results", "label_key": "test_label",
                           "default": {"determinable": False, "expected_kind": "unknown", "expected_json": "",
                                       "exception": "", "reasoning": "not determined", "spec_reference": ""},
                           "rules": [cross("", EMPTY_ONE), cross("1h\n", TRAILING), cross("45s\n", TRAILING),
+                                    cross("\n", EMPTY_ONE),
                                     cross("٣s", "only the ASCII digits 0-9")]})
 write("spec_conflict.json", {"list_key": "conflicts", "label_key": "test_label",
                              "default": {"conflict": False, "question": "", "options": [], "spec_reference": ""},
@@ -110,7 +124,8 @@ write("verify_repair.json", {"response": {
     "changed": True, "code_file": "repaired.py",
     "explanation": "Use fullmatch (a `$` anchor also matches before a trailing newline), reject the empty string "
                    "(every group is optional, so the pattern matches it), and accept only ASCII digits.",
-    "addressed_failures": ["F1", "F2", "F3"],
+    "addressed_failures": ["F1", "F2", "F3", "F4"],
     "root_causes": [{"description": "the pattern accepts strings the specification rejects",
-                     "fix": "fullmatch with an explicit non-empty check", "failure_labels": ["F1", "F2", "F3"]}]}})
+                     "fix": "fullmatch with an explicit non-empty check",
+                     "failure_labels": ["F1", "F2", "F3", "F4"]}]}})
 print(sorted(p.name for p in D.iterdir()))

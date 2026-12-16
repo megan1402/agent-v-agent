@@ -12,6 +12,18 @@
     "target": "Candidate A",
     "rationale": "a zero duration should be rejected",
     "spec_reference": "non-negative integer"
+   },
+   {
+    "args_json": "[\"\\n\"]",
+    "kwargs_json": "{}",
+    "oracle_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "property_name": "",
+    "property_param": "",
+    "target": "Candidate A",
+    "rationale": "`$` matches before the newline and every group is optional",
+    "spec_reference": "Any other string, including one with leading or trailing characters, is invalid and raises ValueError."
    }
   ]
  }

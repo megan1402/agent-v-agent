@@ -75,6 +75,12 @@ class AppConfig(BaseModel):
         return self.prices.get(model)
 
 
+def run_roles(agents: list[str], synthesizer: bool = True) -> list[str]:
+    """Every role a run may call: the configured competing agents (any number, any names), then the service roles
+    (one adjudicator; one synthesizer, which a run may not need). The single place that lists them."""
+    return [*agents, "adjudicator"] + (["synthesizer"] if synthesizer else [])
+
+
 def read_dotenv(path: Path) -> dict[str, str]:
     """Minimal KEY=VALUE parser (comments, blank lines, optional quotes)."""
     out: dict[str, str] = {}

@@ -199,12 +199,14 @@ def _adj_from(v: Any, model: str, spec: TaskSpec, layer: str = "llm") -> Adjudic
     return Adjudication(verdict=verdict, confidence=v.confidence, reasoning=v.reasoning,
                         spec_reference=v.spec_reference, question_for_user=v.question_for_user or None,
                         answer_options=v.answer_options[:4], adjudicator_model=model, layer=layer,
-                        spec_version=spec.version)
+                        spec_version=spec.version, requirement_basis=getattr(v, "requirement_basis", ""),
+                        premises=list(getattr(v, "premises", []))[:6], derivation=getattr(v, "derivation", ""))
 
 
 async def llm_adjudicate(llm: LLM, spec: TaskSpec, tests: list[TestCase], batch_size: int,
-                         seed: str) -> dict[str, Adjudication]:
-    """Shuffled, batched adjudication. Tests without a verdict get 'unresolved' handling by the caller."""
+                         seed: str, grounded: bool = False) -> dict[str, Adjudication]:
+    """Shuffled, batched adjudication. Tests without a verdict get 'unresolved' handling by the caller.
+    ``grounded``: also ask how each expected result follows from the spec (explicit / derived / inferred)."""
     order = list(tests)
     random.Random(seed).shuffle(order)
     model = llm.cfg.adjudicator.model
@@ -214,7 +216,8 @@ async def llm_adjudicate(llm: LLM, spec: TaskSpec, tests: list[TestCase], batch_
         labels = {f"T{i + 1}": t for i, t in enumerate(batch)}
         items = [_item(lbl, t) for lbl, t in labels.items()]
         res, _ = await llm.call("adjudicator", "adjudicate", system_prompt("adjudicator"),
-                                P.adjudicate_prompt(spec, items), P.AdjudicateOut,
+                                P.adjudicate_prompt(spec, items, grounded),
+                                P.GroundedAdjudicateOut if grounded else P.AdjudicateOut,
                                 meta={"spec_version": spec.version, "items": items})
         if res is None:
             continue

@@ -114,14 +114,115 @@ See PROGRESS.md "P9 Bug-hunt MVP" for evidence per criterion. In short:
 - Example: `examples/bughunt/durations.py` (a realistic buggy parser) with mock fixtures, so the whole
   flow runs offline for free: `./ava hunt examples/bughunt/durations.py --mock --non-interactive --repair`.
 
-## F. Open questions for you (nothing blocks; defaults chosen and listed in DECISIONS.md)
+## F. Your answers (2026-12-17) and what was done with them
 
-1. **When is a bug "confirmed"?** Tonight's rule: a trusted example fails, or a developer answer
-   settles it, or (the adjudicator accepted with high confidence **and** an independent cross-check
-   derived the same expected behaviour **and** the quoted requirement is found verbatim in the
-   spec **and** the failure reproduced on a second run). Anything weaker is a *potential* bug.
-   Stricter or looser?
-2. **Stateful code** (classes, caches): worth building scenario tests next (phase 6 moved earlier), since
-   most real code is not a pure function?
-3. **MCP dependency**: OK to add the official `mcp` Python package when we get there?
-4. **Third-party imports in hunted code**: refuse (tonight's behaviour) or build per-project sandbox images?
+| Your direction | Done now | Deferred (and why it is safe to defer) |
+|---|---|---|
+| Conservative "confirmed", but allow justified derivations | Hunt adjudications record `requirement_basis` explicit / derived / inferred. *Derived* counts only if every premise appears **verbatim** in the spec and the derivation is written down; the logic is checked by the independent cross-check. *Inferred* stays potential. The benchmark adjudicator prompt is unchanged. | – |
+| Repairs must fix the targeted bug | In a hunt, VERIFY accepts a repair only if it passes ≥ 1 mandatory test the repaired version fails, **and** regresses nothing. A "repair" that changes nothing observable is rejected. Each finding says whether the accepted repair fixed it. | Requiring *all* targeted failures fixed: a partial fix is still progress and is reported per finding |
+| Sandboxed reproduction | `ava repro <run>` re-runs the findings' tests in Docker against the file as it is now (after your fix), `--file other.py`, or `--repaired`. It never writes to the run. `repro_test.py` stays as an optional host-side file, clearly labelled. | – |
+| Requirement sources beyond the docstring | `RequirementSource(kind, label, text)`: the spec is built from a list of labelled sources, whose `>>>` examples become trusted tests (deduplicated); provenance goes into `findings.json`. Today: `docstring`, `notes` (`--spec`, repeatable). | Kinds `tests`, `docs`, `prompt`, `issue`, `pull_request`: each needs only an extractor that produces this shape (existing tests need a converter to trusted tests; issue/PR text needs the GitHub integration) |
+| No hardcoded agents/roles/providers | One function (`config.run_roles`) now decides which roles a run calls; agents are any number of names from config, each with its own provider:model | Roles as lists per agent (solver/attacker/collaborator); see G3 |
+| MCP optional and thin | – | `ava[mcp]` extra; needs `ava.api` first (G6) |
+| Third-party deps later, separate install from execution | – | See G2 |
+| Preserve experiments | Every new behaviour is a hook whose default is the old behaviour (grounding off, the original VERIFY rule); a test checks the benchmark adjudicator prompt is unchanged | – |
+
+## G. Architecture review: what blocks the roadmap, refactor now vs. later
+
+**G1. Stateful code, classes, several functions: feasible without restructuring the engine.**
+The state machine, adjudication flow, budget, store, suites, ranking, regression checks and finding
+categories treat a test as *(id, input, oracle) → status*; none of them knows what the input means. The
+pure-function assumption lives in seven places:
+
+| Place | Assumption |
+|---|---|
+| `TaskSpec.function_name` / `signature` | one entry point |
+| `TestInput {args, kwargs}` | one call |
+| `harness.child_main` | `getattr(module, function)(*args, **kwargs)`, one outcome |
+| `judge.judge` | one oracle applied to one value |
+| `adjudication.arity_ok` / `fits_type` | checks against the one signature |
+| LLM schema `GenTest` (`args_json`, `kwargs_json`) | one call per test |
+| `findings.call_text` / `repro_source` | renders one call |
+
+Proposed design (not built): an optional `steps` list on `TestInput`, where each step is constructor / method /
+function, with name, args, kwargs and its own oracle. Specs gain `entry_points` (functions, a class and its
+public methods), with today's `function_name` + `signature` as the one-function special case, so old
+tasks, runs and the benchmark keep working. The child runs all steps in one fresh interpreter and reports
+one raw outcome per step; the judge applies each step's oracle and the first failing step decides the status.
+Test ids already hash whatever the input is. Estimate: those seven places only, no orchestrator
+change. **Decision: implement after the evaluation (H). Rule meanwhile: no new code outside those seven
+places may assume a single call.**
+Multi-file: the workspace is already a directory, mounted file-by-file; it becomes a read-only tree mount
+plus an import root. This is defined later, with repository-aware verification.
+
+**G2. Third-party dependencies.** `DockerRunner(image=...)` is already a parameter; only `select_runner`
+pins the default image. Plan: a separate `ava env build` step installs a project's **locked** dependencies
+into an image tagged by the lockfile hash, with network, as an explicit developer action (installing from
+source distributions runs their build code, so this step is trusted by definition). Untrusted code then runs
+in that image with `--network none` exactly as today. Nothing needs refactoring now.
+
+**G3. Roles.** Agents and providers are configuration. What is still fixed: exactly one adjudicator and one
+synthesizer, and every agent does every competitor task (solve, black-box tests, attack). Collaborative
+resolution needs "which agents do task X". Plan: `roles = ["solver", "attacker"]` per agent in `ava.toml`,
+defaulting to all, which is today's behaviour. **Do this at the start of phase 3, not before:** without a
+consumer it would be speculative.
+
+**G4. Shared workspace and conflicts.** `state.json` already holds every test, adjudication, result,
+candidate and decision with history. Conflict records should be a **derived view** (a pure function
+`RunState → list[Conflict]`), plus a small persisted list of resolution attempts. A second mutable store
+would drift from the first. No refactor now.
+
+**G5. Budget.** The collective reservation ledger covers concurrent agents. Missing: a wall-clock timeout
+and presets. Small, phase 2.
+
+**G6. One engine for the CLI, MCP and GitHub Actions: the one refactor needed before MCP.** `cli.py` mixes
+terminal I/O with engine calls (`_drive`, `hunt`, `repro`). Before MCP, extract `ava.api`
+(`start_hunt`, `resume`, `status`, `findings`, `clarify`, `cancel`, `reproduce`) that returns data and does
+no printing. Then the CLI, the MCP server and the Action all call it. About 150 lines, done at the start of
+phase 7.
+
+**G7. Things that are fine as they are:** provider abstraction (mixing per role works; OpenAI/OpenRouter
+fit `openai_compat`); sandbox isolation for the stated threat model; the run folder as source of truth;
+the explicit transition table.
+
+## H. Proposed real-model evaluation of bug-hunt mode (needs your approval before any spend)
+
+**Question:** does `ava hunt` find real bugs, how often does it cry wolf, and what does that cost in time and
+money? Answered before expanding scope.
+
+**Corpus (30 hunts):** 10 HumanEval+ tasks (the benchmark's existing subset). For each:
+- the **correct** reference solution, as a module whose docstring is the task prompt (its `>>>` examples
+  become trusted tests);
+- **2 mutants** with one seeded bug each: off-by-one, wrong comparison or operator, dropped condition, wrong
+  boundary. They are generated deterministically, and a mutant is kept only if it passes the docstring
+  examples (the bug isn't trivially visible) but fails at least one hidden EvalPlus test (it really is a bug).
+
+The hidden tests are used only for scoring, behind the existing import boundary.
+
+**Ground truth per finding:** a finding is a *true positive* if the reference solution passes the
+finding's test (the claimed expected behaviour is right) and the target fails it. On a correct reference,
+every bug finding is a *false positive*. I'd list those for you to inspect, since some may be real docstring
+gaps.
+
+**Metrics:**
+- detection rate: buggy targets with ≥ 1 true-positive *confirmed* finding, and with confirmed+potential
+- precision of *confirmed* vs. *potential* (tests whether the categories mean anything)
+- false-positive rate on correct code
+- invalid-claim rate
+- latency per hunt
+- cost per hunt and per true bug found
+
+**Setup:** current default models (DeepSeek builder, Gemini skeptic, Groq adjudicator), `--non-interactive`,
+no repair, 1 repeat (a 3-repeat follow-up only if the numbers are interesting).
+
+**Cost and time estimate:** a hunt makes ~7–10 calls. Your full adversarial run cost $0.059, so a hunt
+should be ~$0.02–0.05: about **$0.60–1.50 for all 30**. With a hard cap of `--budget 0.25` per hunt, the
+worst case is **$7.50**. Time: your real run spent ~8 min in one Gemini stage, so 5–15 min per hunt; with
+3 in parallel, roughly 1–3 hours.
+
+**Caveat:** HumanEval is public, so models may have memorised the reference solutions, which inflates
+detection. A follow-up set of ~5 hand-written realistic functions with known bugs would check this.
+
+**What I would build first (free, mock-tested):** the corpus builder (mutants plus validity filter), a runner,
+and a scorer writing `summary.md` (about 300–400 lines, kept with the benchmark code). You would then run it
+yourself with real models after approving the cap.

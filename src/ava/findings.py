@@ -80,6 +80,33 @@ def quote_in_spec(quote: str, state: RunState) -> bool:
     return len(q) >= MIN_QUOTE_CHARS and q in _norm(render_spec(state.spec))
 
 
+def requirement_grounding(adj: Optional[Adjudication], t: TestCase, state: RunState) -> tuple[bool, str]:
+    """Is the expected behaviour established by the WRITTEN specification? (established, explanation)
+
+    explicit: the quoted clause appears verbatim. derived: every premise appears verbatim and the derivation is
+    written down (the logic itself is checked by the independent cross-check, not here). inferred, or nothing
+    verifiable: not established, so the finding stays a potential bug."""
+    basis = adj.requirement_basis if adj else ""
+    if basis == "inferred":
+        return False, "the adjudicator says the requirement is inferred, not written in the specification"
+    if basis == "derived":
+        premises = adj.premises if adj else []
+        if not premises:
+            return False, "a derivation was claimed but no premises were quoted"
+        bad = next((p for p in premises if not quote_in_spec(p, state)), None)
+        if bad is not None:
+            return False, f"the premise {bad!r} does not appear verbatim in the specification"
+        if not (adj and adj.derivation.strip()):
+            return False, "premises were quoted but the derivation is missing"
+        quoted = "; ".join(repr(p) for p in premises)
+        return True, f"derived from clauses quoted verbatim from the specification ({quoted}): {adj.derivation}"
+    quote = (adj.spec_reference if adj else "") or t.spec_reference
+    if quote and quote_in_spec(quote, state):
+        return True, f"the requirement it relies on is quoted verbatim from the specification: {quote!r}"
+    return False, (f"the quoted requirement {quote!r} does not appear verbatim in the specification" if quote
+                   else "no requirement was quoted")
+
+
 def answered_for(state: RunState, test_id: str) -> Optional[str]:
     for q in state.clarifications:
         if q.answer and test_id in q.affects_test_ids:
@@ -226,16 +253,14 @@ def classify(state: RunState) -> list[Finding]:
                 if cross:
                     strong.append("an independent cross-check derived the same expected behaviour without "
                                   "seeing the test's expectation")
-                quote = (adj.spec_reference if adj else "") or t.spec_reference
-                quoted = bool(quote) and quote_in_spec(quote, state)
-                if quoted:
-                    strong.append(f"the requirement it relies on is quoted verbatim from the specification: {quote!r}")
+                grounded, why = requirement_grounding(adj, t, state)
+                if grounded:
+                    strong.append(why)
                 established = len(strong) == 3 and check == "reproduced"
                 missing = [m for ok, m in (
                     (adj is not None and adj.confidence == "high", "the adjudicator was not highly confident"),
                     (cross, "no independent cross-check agreed"),
-                    (quoted, f"the quoted requirement {quote!r} does not appear verbatim in the specification"
-                     if quote else "no requirement was quoted"),
+                    (grounded, why),
                     (check == "reproduced", "the failure was not re-run")) if not ok]
                 evidence = strong + evidence + ([f"not confirmed because {'; '.join(missing)}"] if missing else [])
             if perf:
@@ -310,6 +335,7 @@ def report(state: RunState, findings: list[Finding]) -> dict[str, Any]:
         "target": {"file": mode.get("target_file"), "function": state.spec.function_name,
                    "line": mode.get("target_line"), "sha256": mode.get("target_sha256")},
         "agents": mode.get("models", {}),
+        "requirement_sources": mode.get("requirement_sources", []),
         "spec_version": state.spec.version,
         "counts": counts(findings),
         "findings": [f.model_dump() for f in findings],
@@ -341,8 +367,9 @@ def _duration(state: RunState) -> Optional[float]:
 REPRO_HEADER = '''"""Counterexamples found by `ava hunt` (run {run_id}) in {function}() of {file}.
 
 Each test encodes the behaviour the finding says the specification requires; it FAILS while the
-problem is present. Run with `python -m pytest {name}` or `python {name}`.
-This runs YOUR code on this machine (outside the sandbox), with the inputs shown below.
+problem is present. Prefer `./ava repro {run_id}`, which runs the same checks in the sandbox.
+This file runs YOUR code on this machine (outside the sandbox), with the inputs shown below:
+`python -m pytest {name}` or `python {name}`.
 """
 
 import copy

@@ -77,7 +77,8 @@ response of every LLM call), `results.jsonl`, captured stdout/stderr and `report
 
 ```bash
 ./ava hunt path/to/module.py --function my_func      # agents try to prove bugs in YOUR function
-./ava hunt path/to/module.py -f my_func --spec notes.md --repair
+./ava hunt path/to/module.py -f my_func --spec notes.md --repair  # --spec is repeatable
+./ava repro <run-id>                                 # after fixing: re-check every finding in the sandbox
 ./ava hunt examples/bughunt/durations.py --mock --non-interactive --repair   # free offline demo
 ```
 
@@ -96,19 +97,20 @@ prove it wrong:
 
 | Category | Meaning |
 |---|---|
-| confirmed bug | Fails a docstring example, or a requirement you confirmed when asked, or: the adjudicator accepted it with high confidence, an independent cross-check agreed, the quoted requirement appears verbatim in your docstring, and the failure reproduced |
-| potential bug | Fails an accepted test, but one of those conditions is missing (the finding says which) |
+| confirmed bug | Fails a docstring example, or a requirement you confirmed when asked, or: the adjudicator accepted it with high confidence, an independent cross-check agreed, the requirement is written in your docs (quoted verbatim, or derived step by step from clauses quoted verbatim), and the failure reproduced |
+| potential bug | Fails an accepted test, but one of those conditions is missing, e.g. the requirement is only inferred (the finding says which) |
 | performance concern | Timeout or resource limit on a valid input |
 | specification ambiguity | Your code's behaviour only counts as wrong under a requirement you never wrote down. `ava` asks you (or with `--non-interactive`, reports it) |
 | unverified | The failure did not reproduce consistently |
 | invalid | A claimed bug that did not hold up (the test was rejected), with the reason |
 | security concern | Reserved: not detected yet |
 
-The run folder gets `findings.json` (machine-readable, format `ava-findings/1`), `repro_test.py` (one
-test per bug, which **fails while the bug is present**: `python repro_test.py` or `pytest`; it runs your
-code on your machine) and a findings section in `report.md`. With `--repair`, the synthesizer proposes a
-fix. It is accepted only if it passes every test your code passes (no regressions) and is written to
-`repaired.py` + `repair.diff`. **Your file is never modified.** Exit codes: 0 no failing mandatory
+The run folder gets `findings.json` (machine-readable, format `ava-findings/1`) and a findings section in
+`report.md`. After you change your code, `./ava repro <run-id>` re-runs every finding's test **in the
+sandbox** against the file as it is now and says which are fixed (`--file other.py` or `--repaired` to check
+something else). `repro_test.py` contains the same checks as a plain test file, but it runs your code on
+your own machine. With `--repair`, the synthesizer proposes a fix. It is accepted only if it **fixes at
+least one failure** and breaks nothing your code passes, and it is written to `repaired.py` + `repair.diff`. **Your file is never modified.** Exit codes: 0 no failing mandatory
 test, 1 bugs found, 3 waiting for your answers (`ava clarify` / `ava resume` work as for `ava run`).
 
 Current limits: one top-level function at a time, in a self-contained module that imports only the

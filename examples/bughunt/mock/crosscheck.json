@@ -58,6 +58,21 @@
   {
    "match": {
     "args": [
+     "\n"
+    ]
+   },
+   "reply": {
+    "determinable": true,
+    "expected_kind": "raises",
+    "expected_json": "",
+    "exception": "ValueError",
+    "reasoning": "derived from the spec",
+    "spec_reference": "A duration is one or more components."
+   }
+  },
+  {
+   "match": {
+    "args": [
      "٣s"
     ]
    },

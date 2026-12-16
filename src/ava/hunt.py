@@ -18,14 +18,14 @@ Findings are classified from the final state by ``ava.findings``.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from ava import evaluation as E
 from ava.agents import calls
-from ava.config import AppConfig
-from ava.execution import ExecLimits, run_and_judge
-from ava.findings import TARGET_ID
-from ava.models import (BudgetState, Candidate, ExecStatus, Phase, ProbeOracle, RunState, RunStateName as S, TestCase,
+from ava.config import AppConfig, run_roles
+from ava.execution import ExecLimits, Runner, run_and_judge
+from ava.findings import TARGET_ID, Finding, classify
+from ava.models import (BudgetState, Candidate, Evaluation, ExecResult, ExecStatus, Phase, ProbeOracle, RunState, RunStateName as S, TestCase,
                         TestInput, TestStatus, Trust)
 from ava.stages import FatalRunError, gather
 from ava.stages_loop import RunStages
@@ -36,10 +36,11 @@ from ava.workflows import WorkflowStages
 def new_hunt_state(run_id: str, target: Target, cfg: AppConfig, agents: list[str], repair: bool,
                    extra: dict[str, Any], mock_dir: Path) -> RunState:
     """A fresh run state for a bug hunt (shared by the CLI and the tests)."""
-    roles = [*agents, "adjudicator"] + (["synthesizer"] if repair else [])
+    roles = run_roles(agents, synthesizer=repair)
     mode = {"workflow": "hunt", "repair": repair, "budget_usd": cfg.max_cost_usd, **extra,
             "target_file": str(target.path), "target_line": target.line, "target_sha256": target.sha256,
             "target_source": target.source, "llm_roles": roles, "mock_dir": str(Path(mock_dir).resolve()),
+            "requirement_sources": [s.provenance() for s in target.sources],
             "models": {r: f"{cfg.role(r).provider}:{cfg.role(r).model}" for r in roles}}
     return RunState(run_id=run_id, task_id=target.spec.task_id, task_dir=str(target.path.parent),
                     spec_versions=[target.spec], agents=list(agents), mode=mode,
@@ -54,10 +55,9 @@ class HuntStages(WorkflowStages):
         return self.workflow == "hunt"
 
     def llm_roles(self) -> list[str]:
-        roles = super().llm_roles()
-        if self.hunting and not self.mode.get("repair"):
-            roles.remove("synthesizer")
-        return roles
+        if self.hunting:
+            return run_roles(self.state.agents, synthesizer=bool(self.mode.get("repair")))
+        return super().llm_roles()
 
     def target(self) -> Candidate:
         return self.state.candidate(TARGET_ID)
@@ -136,6 +136,10 @@ class HuntStages(WorkflowStages):
                 and not t.is_probe and not t.crosschecked and E.all_fail(t.id, [TARGET_ID], idx)]
 
     @property
+    def grounded_adjudication(self) -> bool:  # type: ignore[override]
+        return self.hunting
+
+    @property
     def crosscheck_flags(self) -> tuple[str, str]:  # type: ignore[override]
         if self.hunting:
             return ("claim: the target fails this test (independent cross-check)", "independent cross-check agreed")
@@ -208,8 +212,41 @@ class HuntStages(WorkflowStages):
         flaky = sum(1 for t in todo if done[t.id].startswith("flaky"))
         self.log(f"re-ran {len(todo)} failing test(s) on the target: {len(todo) - flaky} reproduced, {flaky} flaky")
 
+    # ------------------------------------------------------------------ VERIFY
+    def replacement_rule(self, new: Evaluation, best: Optional[Evaluation]) -> tuple[bool, list[str], str]:
+        """A repair must FIX something, not merely avoid regressions: it has to pass at least one mandatory
+        test that the version it repairs fails (and still regress nothing)."""
+        replace, regressed, reason = super().replacement_rule(new, best)
+        if not self.hunting or not replace or best is None:
+            return replace, regressed, reason
+        fixed = [t for t in best.failed + best.missing if t in new.passed]
+        if not fixed:
+            return False, [], f"fixes none of the {len(best.failed)} failing test(s) of {best.candidate_id}"
+        return True, [], f"fixes {len(fixed)} of {len(best.failed)} failing test(s), no regressions"
+
     # ------------------------------------------------------------------ after VERIFY
     async def verify_attack(self) -> S:
         if not self.hunting:
             return await super().verify_attack()
         return S.EXECUTE  # MVP: a repair is revalidated by re-execution only (no second attack round)
+
+
+# --------------------------------------------------------------------------- sandboxed reproduction
+
+REPRO_CATEGORIES = ("confirmed_bug", "potential_bug", "performance_concern")
+
+
+async def reproduce(state: RunState, code: str, runner: Runner, cfg: AppConfig,
+                    categories: tuple[str, ...] = REPRO_CATEGORIES) -> list[tuple[Finding, ExecResult]]:
+    """Re-run the tests behind a hunt's findings against ``code`` (e.g. the file as it is now, after a fix) in
+    the given runner. Nothing is written to the run; the judge is the same as during the hunt."""
+    found = [f for f in classify(state) if f.category in categories]
+    if not found:
+        return []
+    tests = {t.id: t for t in state.all_tests()}
+    cand = Candidate(id="repro", agent="developer", round=0, spec_version=state.spec.version, code=code,
+                     origin="target")
+    limits = ExecLimits.for_spec(state.spec, timeout_ms=cfg.timeout_ms, mem_mb=cfg.mem_mb,
+                                 recursion_limit=cfg.recursion_limit)
+    results = await run_and_judge(runner, cand, [tests[f.test_id] for f in found], state.spec, 0, limits)
+    return list(zip(found, results, strict=True))

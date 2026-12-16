@@ -57,6 +57,19 @@ class AdjudicateOut(BaseModel):
     verdicts: list[Verdict]
 
 
+class GroundedVerdict(Verdict):
+    """Verdict that also says HOW the expected behaviour follows from the specification (bug-hunt mode).
+    Defaults are the conservative reading: a reply without them counts as an inferred requirement."""
+
+    requirement_basis: Literal["explicit", "derived", "inferred"] = "inferred"
+    premises: list[str] = []
+    derivation: str = ""
+
+
+class GroundedAdjudicateOut(BaseModel):
+    verdicts: list[GroundedVerdict]
+
+
 class Investigation(BaseModel):
     probe_label: str
     resolution: Literal["test", "ambiguous", "unresolved"]
@@ -279,12 +292,22 @@ def verify_repair_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any
             "root_causes only when one fix addresses several failures.")
 
 
-def adjudicate_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:
+GROUNDING = """
+For every verdict also state how the expected result follows from the specification:
+- requirement_basis "explicit": one clause states it directly; spec_reference quotes that clause word for word.
+- requirement_basis "derived": it follows logically from several written clauses; premises lists each clause
+  copied word for word from the specification, and derivation explains the steps from premises to result.
+- requirement_basis "inferred": it relies on conventions, typical behaviour or assumptions the specification
+  does not write down. Say so honestly; an inferred requirement is not wrong, but it is weaker evidence.
+Never paraphrase inside spec_reference or premises: they are checked against the specification text."""
+
+
+def adjudicate_prompt(spec: TaskSpec, items: list[dict[str, Any]], grounded: bool = False) -> str:
     return (f"{render_spec(spec)}\n\nJudge each proposed test below ONLY against the specification. For each: "
             "accepted (the spec establishes this expected result for this input), rejected (the spec contradicts "
             "it, or the input is outside the spec), or ambiguous (the spec does not settle it; then write "
             "question_for_user with 2-4 answer_options). Quote the clause in spec_reference. Use confidence "
-            f"\"low\" when unsure.\n\nTests:\n{json.dumps(items, indent=1)}")
+            f"\"low\" when unsure.{GROUNDING if grounded else ''}\n\nTests:\n{json.dumps(items, indent=1)}")
 
 
 def investigate_prompt(spec: TaskSpec, items: list[dict[str, Any]]) -> str:

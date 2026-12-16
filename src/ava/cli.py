@@ -16,7 +16,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from ava import findings as F
-from ava.config import AppConfig, ConfigError, apply_mock, load_config, validate_for_real_run
+from ava.config import AppConfig, ConfigError, apply_mock, load_config, run_roles, validate_for_real_run
 from ava.execution import REFUSAL, DockerUnavailable, Runner, docker_available, select_runner
 from ava.execution.local_runner import WARNING
 from ava.hunt import new_hunt_state
@@ -26,7 +26,7 @@ from ava.providers import build_providers
 from ava.providers.base import Provider
 from ava.report import markdown, print_summary
 from ava.store import RunStore, atomic_write, list_runs
-from ava.target import TargetError, load_target
+from ava.target import TargetError, load_target, notes_source
 from ava.tasks import TaskError, load_task
 
 app = typer.Typer(help="agent-v-agent: adversarial multi-agent code generation.", no_args_is_help=True,
@@ -58,7 +58,7 @@ def _runner_factory(unsafe_local: bool):
 
 
 def _drive(state: RunState, store: RunStore, cfg: AppConfig) -> None:
-    roles = list(state.mode.get("llm_roles") or [*state.agents, "adjudicator", "synthesizer"])
+    roles = list(state.mode.get("llm_roles") or run_roles(state.agents))
     mock_dir = Path(state.mode.get("mock_dir") or Path(state.task_dir) / "mock")
     unsafe = bool(state.mode.get("unsafe_local"))
     if unsafe:
@@ -157,7 +157,7 @@ def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="determi
     if len(names) < 2:
         _fail("at least 2 agents are needed")
     try:
-        validate_for_real_run(cfg, [*names, "adjudicator", "synthesizer"])
+        validate_for_real_run(cfg, run_roles(names))
     except ConfigError as e:
         _fail(str(e))
     store = RunStore.create(cfg.runs_dir, spec.task_id)
@@ -173,7 +173,8 @@ def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="determi
 def hunt(file: Path = typer.Argument(..., help="Python file with the function to review"),
          function: Optional[str] = typer.Option(None, "--function", "-f", help="function name (needed if the file "
                                                 "has several public functions)"),
-         spec: Optional[Path] = typer.Option(None, "--spec", help="extra requirements (text/markdown file)"),
+         spec: list[Path] = typer.Option([], "--spec", help="extra requirements: a text/markdown file (repeatable); "
+                                         "its >>> examples become trusted tests"),
          repair: bool = typer.Option(False, "--repair", help="also propose a fix (your file is never changed)"),
          mock: bool = typer.Option(False, "--mock", help="deterministic mock providers"),
          mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures (default: <file dir>/mock)"),
@@ -185,8 +186,7 @@ def hunt(file: Path = typer.Argument(..., help="Python file with the function to
     """Bug hunt: agents try to prove bugs in an existing function with tests run in the sandbox."""
     cfg = _config(mock, budget)
     try:
-        notes = spec.read_text() if spec else None
-        target = load_target(file, function, notes)
+        target = load_target(file, function, [notes_source(p) for p in spec])
     except (TargetError, OSError, UnicodeDecodeError) as e:
         _fail(str(e))
     names = [a.strip() for a in (agents.split(",") if agents else cfg.default_agents) if a.strip()]
@@ -196,7 +196,7 @@ def hunt(file: Path = typer.Argument(..., help="Python file with the function to
         cfg.agents[n].enabled = True
     if not names:
         _fail("at least 1 agent is needed")
-    roles = [*names, "adjudicator"] + (["synthesizer"] if repair else [])
+    roles = run_roles(names, synthesizer=repair)
     try:
         validate_for_real_run(cfg, roles)
     except ConfigError as e:
@@ -218,6 +218,56 @@ def hunt(file: Path = typer.Argument(..., help="Python file with the function to
         sent = ", ".join(sorted({f"{cfg.role(r).provider} ({r})" for r in roles}))
         console.print(f"[yellow]The source of {target.path.name} and its docstring will be sent to: {sent}.[/]")
     _drive(state, store, cfg)
+
+
+@app.command()
+def repro(run_id: str,
+          file: Optional[Path] = typer.Option(None, "--file", help="code to check (default: the hunted file as it "
+                                              "is now on disk)"),
+          repaired: bool = typer.Option(False, "--repaired", help="check the accepted repair instead"),
+          unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run WITHOUT a sandbox (dev only)")) -> None:
+    """Re-run a hunt's findings in the sandbox, e.g. after you fixed your code. Exit 0 = all fixed."""
+    from ava.hunt import reproduce
+
+    store, state, cfg = _open(run_id)
+    if state.mode.get("workflow") != "hunt":
+        _fail("repro works on bug-hunt runs (ava hunt)")
+    if repaired:
+        best = state.best_candidate_id
+        if not best or best == F.TARGET_ID:
+            _fail("this run has no accepted repair")
+        code, label = state.candidate(best).code, f"accepted repair {best}"
+    else:
+        path = Path(file or state.mode["target_file"])
+        try:
+            now = load_target(path, state.spec.function_name)  # same checks as a hunt (parses, stdlib only)
+        except (TargetError, OSError, UnicodeDecodeError) as e:
+            _fail(str(e))
+        code, changed = now.source, now.sha256 != state.mode.get("target_sha256")
+        label = f"{path}" + (" (changed since the hunt)" if changed else " (unchanged since the hunt)")
+    if unsafe_local:
+        console.print(f"[bold red]{WARNING}[/]")
+    async def go() -> list:
+        return await reproduce(state, code, await select_runner(unsafe_local), cfg)
+
+    try:
+        pairs = asyncio.run(go())
+    except DockerUnavailable as e:
+        _fail(str(e))
+    if not pairs:
+        console.print("this run has no bug or performance findings to reproduce")
+        raise typer.Exit(0)
+    console.rule(f"Reproducing the findings of {store.run_id}")
+    console.print(f"code: {escape(label)}")
+    still = 0
+    for f, r in pairs:
+        ok = r.status.value == "passed"
+        still += not ok
+        mark = "[green]fixed[/]" if ok else "[red]still fails[/]"
+        console.print(f"{f.id} {mark}: {escape(f.call)} -> expected {escape(f.expected)}, "
+                      f"now {escape(F.actual_text(r))}")
+    console.print(f"{len(pairs) - still}/{len(pairs)} fixed (run in {'unsafe-local' if unsafe_local else 'docker'})")
+    raise typer.Exit(1 if still else 0)
 
 
 def _open(run_id: str) -> tuple[RunStore, RunState, AppConfig]:

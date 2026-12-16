@@ -5,6 +5,8 @@ Each handler returns the NAME of the next state; only orchestrator.py applies tr
 
 from __future__ import annotations
 
+from typing import Optional
+
 from ava import evaluation as E
 from ava.agents import calls
 from ava.agents.prompts import oracle_text
@@ -15,6 +17,10 @@ from ava.synthesis import confirm_root_causes, replacement_decision, synthesize,
 
 class RunStages(Stages):
     """All state handlers (generation/adjudication from Stages, plus the loop below)."""
+
+    def replacement_rule(self, new: Evaluation, best: Optional[Evaluation]) -> tuple[bool, list[str], str]:
+        """VERIFY: may ``new`` replace the best? (replace, regressed tests, reason)"""
+        return replacement_decision(new, best)
 
     async def revise_spec(self) -> S:
         st = self.state
@@ -120,7 +126,7 @@ class RunStages(Stages):
             for cid in st.pending_verify:
                 new = next(e for e in st.evaluations if e.candidate_id == cid and e.suite_version == suite.version)
                 confirm_root_causes(st.candidate(cid), idx)
-                replace, regressed, reason = replacement_decision(new, best)
+                replace, regressed, reason = self.replacement_rule(new, best)
                 if replace:
                     st.best_candidate_id = cid
                     self.log(f"VERIFY: {cid} replaces the best ({reason})")

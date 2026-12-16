@@ -47,12 +47,28 @@
   in the spec, so the adjudicator asks instead of guessing.
 - **In a hunt, every accepted LLM test the target fails is cross-checked** (the adversarial pipeline only
   cross-checks tests that every candidate fails). With one candidate, its failures are exactly the claims.
-- **"Confirmed bug" rule** (open question F1 in PLAN.md): fails a trusted docstring example, OR a test
+- **"Confirmed bug" rule** (revised 2026-12-17 after your answer): fails a trusted example, OR a test
   covered by a clarification the developer answered, OR all four of: adjudicator accepted with high
-  confidence, an independent cross-check agreed, the adjudicator's quoted clause appears verbatim in the
-  spec (whitespace/case-insensitive, at least 12 characters), and the failure reproduced on a second
-  sandbox run. Otherwise "potential bug", and the finding lists which conditions are missing. The
-  verbatim-quote check is deterministic and catches paraphrased "requirements".
+  confidence; an independent cross-check agreed; the requirement is **grounded in the written spec**; and
+  the failure reproduced on a second sandbox run. Grounded = *explicit* (the quoted clause appears
+  verbatim: whitespace/case-insensitive, at least 12 characters) or *derived* (every premise appears
+  verbatim AND a derivation is written down; the logic itself is checked by the independent cross-check,
+  not by string matching). *Inferred* requirements are never grounded. Otherwise "potential bug", and
+  the finding lists the missing conditions. A verdict without grounding fields (older runs) falls back
+  to the verbatim-quote check.
+- **Grounding is asked for only in hunts** (`GroundedVerdict` schema, a hook defaulting to off): the
+  benchmark adjudicator prompt and schema are unchanged, so B1-B4/C1-C4 results stay comparable. A
+  grounded reply missing the fields counts as *inferred* (the conservative default).
+- **Hunt repairs must fix something**: VERIFY in a hunt requires passing at least one mandatory test the
+  repaired version fails, plus no regressions (a hook, `replacement_rule`; the adversarial pipeline keeps
+  its rule). A partial fix is accepted; each finding says whether it was fixed.
+- **`ava repro <run>`** re-runs findings in the sandbox against the file as it is now (default),
+  `--file`, or `--repaired`. Read-only on the run. It checks bug, potential-bug and performance findings.
+- **Requirement sources**: the hunt spec is built from labelled `RequirementSource`s (`docstring`, `notes`
+  today; `--spec` is repeatable); `>>>` examples in any source become trusted tests, deduplicated by id;
+  provenance (kind, label, size, sha256) goes into `findings.json`. Unknown kinds are refused.
+- **`config.run_roles`** is the one place that lists the roles a run calls (agents from config + the service
+  roles); the bench runner keeps its own list (experiment code left untouched).
 - **Flakiness check**: each failing mandatory test is re-run once on the target in a fresh sandbox; a
   different status/exception/output makes the finding "unverified", not a bug.
 - **Timeouts and resource limits are "performance concerns"** (severity medium), not bugs, even though an

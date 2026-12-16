@@ -130,6 +130,10 @@ class Adjudication(BaseModel):
     adjudicator_model: str = ""
     layer: Literal["trusted", "deterministic", "llm", "crosscheck", "investigation"] = "llm"
     spec_version: int = 1
+    # bug-hunt mode only (empty elsewhere): how the expected behaviour follows from the spec
+    requirement_basis: str = ""
+    premises: list[str] = Field(default_factory=list)
+    derivation: str = ""
 
 
 def canonical_json(value: Any) -> str:

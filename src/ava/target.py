@@ -1,8 +1,9 @@
 """Bug-hunt targets: turn an existing Python file + function name into a TaskSpec and a fixed candidate.
 
-The requirements come ONLY from what the developer wrote down: the docstring, its doctest examples
-(which become trusted tests) and an optional notes file. The code itself is never used as its own
-specification: that would make every behaviour "correct" by definition.
+The requirements come ONLY from what people wrote down, never from the code (that would make every behaviour
+"correct" by definition). They are collected as ``RequirementSource``s: today the docstring and developer notes
+files; the same shape (text, whose ``>>>`` examples become trusted tests) is meant for existing tests,
+documentation, the original prompt, issues and pull-request descriptions.
 """
 
 from __future__ import annotations
@@ -25,6 +26,23 @@ class TargetError(Exception):
     """The file or function cannot be hunted (the message says why and what to do)."""
 
 
+SOURCE_KINDS = ("docstring", "notes")  # planned: "tests", "docs", "prompt", "issue", "pull_request"
+
+
+@dataclass
+class RequirementSource:
+    """One place requirements come from. Its text goes into the specification under its label; its ``>>>``
+    examples that call the function become trusted tests."""
+
+    kind: str
+    label: str
+    text: str
+
+    def provenance(self) -> dict[str, Any]:
+        return {"kind": self.kind, "label": self.label, "chars": len(self.text),
+                "sha256": hashlib.sha256(self.text.encode("utf-8")).hexdigest()}
+
+
 @dataclass
 class Target:
     path: Path
@@ -34,6 +52,36 @@ class Target:
     line: int
     spec: TaskSpec
     skipped_examples: list[str]
+    sources: list[RequirementSource]
+
+
+def notes_source(path: Path) -> RequirementSource:
+    return RequirementSource(kind="notes", label=f"developer notes ({Path(path).name})", text=Path(path).read_text())
+
+
+def build_spec(task_id: str, title: str, function: str, signature: str,
+               sources: list[RequirementSource]) -> tuple[TaskSpec, list[str]]:
+    """The specification from requirement sources: each source's text under its label; examples -> trusted tests
+    (deduplicated). Returns (spec, examples that could not be used, with the reason)."""
+    parts, trusted, skipped, seen = [], [], [], set()
+    for src in sources:
+        if src.kind not in SOURCE_KINDS:
+            raise TargetError(f"unknown requirement source kind {src.kind!r}")
+        if not src.text.strip():
+            continue
+        parts.append(f"From the {src.label}:\n{src.text.strip()}")
+        tests, bad = doctest_tests(src.text, function, origin=src.label)
+        skipped += [f"{src.label}: {b}" for b in bad]
+        for t in tests:
+            if t.id not in seen:
+                seen.add(t.id)
+                trusted.append(t)
+    if not parts:
+        parts.append("(Nothing describes this function's intended behaviour: it has no docstring and no notes were "
+                     "given, so most claims about it can only be questions for the developer.)")
+    spec = TaskSpec(task_id=task_id, title=title, description="\n\n".join(parts), function_name=function,
+                    signature=signature, trusted_tests=trusted)
+    return spec, skipped
 
 
 def public_functions(tree: ast.Module) -> list[str]:
@@ -87,7 +135,7 @@ def _literal_call(source: str, function: str) -> Optional[tuple[list[Any], dict[
     return args, kwargs  # type: ignore[return-value]
 
 
-def doctest_tests(docstring: str, function: str) -> tuple[list[TestCase], list[str]]:
+def doctest_tests(docstring: str, function: str, origin: str = "docstring") -> tuple[list[TestCase], list[str]]:
     """Doctest examples -> trusted tests. Returns (tests, examples that could not be used, with reason)."""
     tests: list[TestCase] = []
     skipped: list[str] = []
@@ -124,13 +172,15 @@ def doctest_tests(docstring: str, function: str) -> tuple[list[TestCase], list[s
                 skipped.append(f"{src!r}: expected output {want!r} is not a Python literal")
                 continue
         tests.append(TestCase(author="user", phase=Phase.USER, input=inp, oracle=oracle,
-                              rationale="docstring example", status=TestStatus.ACCEPTED, trust=Trust.TRUSTED,
+                              rationale=f"example in the {origin}", status=TestStatus.ACCEPTED, trust=Trust.TRUSTED,
                               spec_reference=f">>> {src}"))
     return tests, skipped
 
 
-def load_target(path: Path, function: Optional[str] = None, notes: Optional[str] = None) -> Target:
-    """Parse ``path`` and build the hunt spec for ``function``. Never imports or runs the file."""
+def load_target(path: Path, function: Optional[str] = None,
+                extra_sources: Optional[list[RequirementSource]] = None) -> Target:
+    """Parse ``path`` and build the hunt spec for ``function`` from its docstring + ``extra_sources``.
+    Never imports or runs the file."""
     path = Path(path).resolve()
     if not path.is_file():
         raise TargetError(f"no such file: {path}")
@@ -161,14 +211,9 @@ def load_target(path: Path, function: Optional[str] = None, notes: Optional[str]
     if bad:
         raise TargetError(f"{path.name} imports {', '.join(bad)}, which the sandbox does not have. Bug-hunt mode "
                           "currently supports self-contained modules that use only the Python standard library.")
-    doc = ast.get_docstring(node) or ""
-    trusted, skipped = doctest_tests(doc, function)
-    parts = [doc.strip() or "(The function has no docstring. Its intended behaviour is not written down, so most "
-             "claims about it can only be questions for the developer.)"]
-    if notes and notes.strip():
-        parts.append("Additional requirements from the developer:\n" + notes.strip())
-    spec = TaskSpec(task_id=f"{path.stem}.{function}", title=f"Review of {function}() in {path.name}",
-                    description="\n\n".join(parts), function_name=function, signature=_signature(node),
-                    trusted_tests=trusted)
+    sources = [RequirementSource(kind="docstring", label=f"docstring of {function}()",
+                                 text=ast.get_docstring(node) or ""), *(extra_sources or [])]
+    spec, skipped = build_spec(f"{path.stem}.{function}", f"Review of {function}() in {path.name}", function,
+                               _signature(node), sources)
     return Target(path=path, function=function, source=source, sha256=hashlib.sha256(raw).hexdigest(),
-                  line=node.lineno, spec=spec, skipped_examples=skipped)
+                  line=node.lineno, spec=spec, skipped_examples=skipped, sources=sources)

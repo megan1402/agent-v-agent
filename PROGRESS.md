@@ -135,7 +135,13 @@ Plan and gap analysis: [PLAN.md](PLAN.md). All tests in `tests/test_p9_hunt.py` 
 | `findings.json` + runnable `repro_test.py` (fails on the buggy code, passes on a fixed one) | done | `test_findings_json_and_repro_tests` |
 | Crash/resume, clarify, show work for hunts | done | `test_hunt_survives_a_hard_crash_and_resumes`, CLI tests |
 | Existing `ava run` / bench behaviour unchanged | done | full suite + `test_existing_task_runs_are_unaffected_by_hunt_mode` |
-| Real-model hunt | NOT RUN (no paid calls without your approval) | command in the README |
+| Derived requirements: premises verbatim + written derivation can confirm; inferred stays potential | done | `test_findings_are_classified_by_evidence`, `test_a_derivation_needs_every_premise_verbatim` |
+| Repair accepted only if it fixes a failure (not just no regressions) | done | `test_a_repair_that_fixes_nothing_is_rejected_even_without_regressions` |
+| Sandboxed reproduction `ava repro` (current file / `--file` / `--repaired`), read-only | done | CLI test (local runner) + Docker test |
+| Requirement sources (docstring + repeatable notes; provenance in findings.json) | done | `test_requirements_come_from_several_labelled_sources` |
+| Benchmark adjudicator prompt unchanged by hunt features | done | `test_existing_task_runs_are_unaffected_by_hunt_mode` |
+| Architecture review (now vs. deferred) and evaluation proposal | written | PLAN.md sections F-H |
+| Real-model hunt | NOT RUN (no paid calls without your approval) | evaluation proposal in PLAN.md H |
 | Conflict records, collaborative resolution, hybrid mode, roles-as-lists, presets, MCP, GitHub Action | planned | PLAN.md phases 2-9 |
 
 ## Real API spend by Claude during development: $0.00. Real runs since 2026-12-16 were started by the user (e.g. run 20261216-014659, $0.059) and are not counted here.

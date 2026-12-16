@@ -6,7 +6,8 @@
   "addressed_failures": [
    "F1",
    "F2",
-   "F3"
+   "F3",
+   "F4"
   ],
   "root_causes": [
    {
@@ -15,7 +16,8 @@
     "failure_labels": [
      "F1",
      "F2",
-     "F3"
+     "F3",
+     "F4"
     ]
    }
   ]
