@@ -1,0 +1,26 @@
+{
+ "by_iteration": {
+  "1": {
+   "response": {
+    "code_file": "optimizer_r1.py",
+    "changed": true,
+    "explanation": "sort the intervals themselves so equal starts are kept",
+    "addressed_failures": [
+     "T1"
+    ],
+    "root_causes": []
+   }
+  },
+  "2": {
+   "response": {
+    "code_file": "optimizer_r2.py",
+    "changed": true,
+    "explanation": "only merge intervals that share a point",
+    "addressed_failures": [
+     "T1"
+    ],
+    "root_causes": []
+   }
+  }
+ }
+}

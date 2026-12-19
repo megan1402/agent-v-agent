@@ -1,0 +1,46 @@
+task_id = "merge_intervals"
+title = "Merge overlapping intervals (competition demo)"
+function_name = "merge_intervals"
+signature = "def merge_intervals(intervals: list[list[int]]) -> list[list[int]]"
+description = """
+Given a list of closed integer intervals [start, end] (start <= end), merge every group of
+overlapping intervals into one interval and return the merged intervals sorted by start.
+Two intervals overlap if they share at least one point; in particular intervals that touch
+(the end of one equals the start of the other) are merged. The input may be unsorted.
+The function must not modify its input list or the intervals inside it.
+"""
+input_requirements = "intervals is a list of [start, end] pairs of ints with start <= end (possibly empty)."
+output_requirements = "A new list of [start, end] lists, non-overlapping, sorted by start."
+constraints = ["Do not mutate the input.", "Use only the Python standard library."]
+input_validator = '''
+def validator(input):
+    args, kwargs = input["args"], input["kwargs"]
+    if len(args) != 1 or kwargs or not isinstance(args[0], list):
+        return False
+    for iv in args[0]:
+        if not (isinstance(iv, list) and len(iv) == 2 and all(type(x) is int for x in iv) and iv[0] <= iv[1]):
+            return False
+    return True
+'''
+
+[[trusted_tests]]
+args = [[[1, 3], [2, 6], [8, 10]]]
+expect = [[1, 6], [8, 10]]
+
+[[trusted_tests]]
+args = [[]]
+expect = []
+
+[[trusted_tests]]
+args = [[[1, 4], [4, 5]]]
+expect = [[1, 5]]
+note = "touching intervals merge"
+
+[[trusted_tests]]
+args = [[[5, 6], [1, 2]]]
+expect = [[1, 2], [5, 6]]
+note = "unsorted input"
+
+[[trusted_tests]]
+args = [[[3, 4], [1, 2]]]
+property = "no_mutation"

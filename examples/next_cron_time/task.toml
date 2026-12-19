@@ -1,0 +1,99 @@
+# Real-model competition task (PLAN.md Phase 1 follow-up). No mock fixtures on purpose: the competitors write the
+# code, attacks and revisions. The reference implementation and hidden tests are in hidden/ and are NEVER shown to
+# any agent; hidden/make_hidden.py validates them against an independent brute-force oracle.
+task_id = "next_cron_time"
+title = "Next run time of a five-field cron expression"
+function_name = "next_cron_time"
+signature = "def next_cron_time(expr: str, after: str) -> str"
+description = """
+Return the earliest time strictly later than `after` that matches the cron expression `expr`, as a string in the
+same format as `after`. Times have minute resolution (no seconds) and use the proleptic Gregorian calendar with no
+time zones and no daylight-saving changes.
+
+THE EXPRESSION
+`expr` consists of exactly five fields separated by exactly one ASCII space character each, with no other
+whitespace anywhere (no leading, trailing, repeated or non-space whitespace). The fields are, in order:
+
+  field          allowed values
+  minute         0-59
+  hour           0-23
+  day of month   1-31
+  month          1-12
+  day of week    0-7   (0 and 7 both mean Sunday; 1 = Monday, ..., 6 = Saturday)
+
+Each field is a comma-separated list of one or more items. Each item has one of these forms:
+  *          every value of the field: minute 0-59, hour 0-23, day of month 1-31, month 1-12, day of week 0-6
+  */S        the values of * starting at its first value, then every S-th value: first, first+S, first+2S, ...
+  N          the single value N
+  A-B        every value from A to B inclusive; A must not be greater than B
+  A-B/S      A, A+S, A+2S, ... up to and including B at most; A must not be greater than B
+N, A, B and S are written with one or more ASCII digits 0-9 (leading zeros are allowed: "05" means 5). N, A and B
+must lie within the field's allowed values. S is a step and must be at least 1 (it may be larger than the range).
+A field's set of values is the union of its items' values (repeats are harmless). Nothing else is allowed: no
+names (JAN, MON), no signs, no empty items, no N/S without a range, no special characters (? L W #), no
+@-shortcuts. In the day-of-week field, the value 7 is the same day as 0 (Sunday).
+
+WHICH TIMES MATCH
+A time matches when its minute is in the minute set, its hour in the hour set, its month in the month set, and
+its day matches the day rule:
+- The day-of-month field counts as "restricted" unless it is exactly the single character "*". The same holds
+  for the day-of-week field. (So "*/1", "1-31" and "*,5" are restricted even if they cover every value.)
+- If neither field is restricted, every day matches.
+- If exactly one of them is restricted, a day matches when it is in that field's set.
+- If both are restricted, a day matches when its day of month is in the day-of-month set OR its day of week is
+  in the day-of-week set.
+A day-of-month value that does not exist in a month (for example 30 in February, or 31 in April) simply never
+matches in that month; February 29 exists only in leap years (divisible by 4, except years divisible by 100 that
+are not divisible by 400).
+
+THE TIMES
+`after` and the result have the form YYYY-MM-DD HH:MM: a four-digit year 0001-9999, two-digit month, two-digit
+day, one space, two-digit hour 00-23, a colon, two-digit minute 00-59, all with leading zeros and nothing before
+or after. The date must exist in the calendar. The result must be strictly later than `after`. The latest
+representable time is 9999-12-31 23:59.
+
+ERRORS
+Raise ValueError if `expr` is not a valid expression as described above, if `after` is not a valid time as
+described above, or if no matching time later than `after` exists up to and including 9999-12-31 23:59 (for
+example, an expression that can never match, such as "0 0 30 2 *").
+"""
+input_requirements = """expr and after are str of at most 200 characters each. They may be invalid (then ValueError
+is raised)."""
+output_requirements = "A str in the form YYYY-MM-DD HH:MM."
+constraints = ["Use only the Python standard library.", "Do not use the current date or time; only `after`."]
+input_validator = '''
+def validator(input):
+    args, kwargs = input["args"], input["kwargs"]
+    return len(args) == 2 and not kwargs and all(type(x) is str and len(x) <= 200 for x in args)
+'''
+
+[performance]
+max_ms_per_call = 1000
+notes = "Any valid input, including schedules that match only on February 29 or never match at all."
+
+[[trusted_tests]]
+args = ["*/15 * * * *", "2026-12-18 10:07"]
+expect = "2026-12-18 10:15"
+
+[[trusted_tests]]
+args = ["0 9 * * 1-5", "2026-12-18 09:00"]
+expect = "2026-12-21 09:00"
+note = "2026-12-18 is a Friday; the result is strictly later than after"
+
+[[trusted_tests]]
+args = ["0 0 13 * 5", "2026-12-18 00:00"]
+expect = "2026-12-25 00:00"
+note = "both day fields restricted: the 13th OR a Friday"
+
+[[trusted_tests]]
+args = ["0 0 29 2 *", "2026-01-01 00:00"]
+expect = "2028-02-29 00:00"
+
+[[trusted_tests]]
+args = ["0 0 30 2 *", "2026-01-01 00:00"]
+raises = "ValueError"
+note = "never matches"
+
+[[trusted_tests]]
+args = ["60 * * * *", "2026-12-18 10:07"]
+raises = "ValueError"

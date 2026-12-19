@@ -1,0 +1,65 @@
+# Real-model smoke test for `ava compete` (PLAN.md Phase 1 follow-up). No mock fixtures on purpose.
+task_id = "semver_compare"
+title = "Compare two semantic version strings"
+function_name = "compare_versions"
+signature = "def compare_versions(a: str, b: str) -> int"
+description = """
+Compare two version strings by Semantic Versioning precedence. Return -1 if a has lower precedence than b,
+0 if they have equal precedence, and 1 if a has higher precedence than b.
+
+A valid version string is MAJOR.MINOR.PATCH, optionally followed by a pre-release part and then optionally by
+a build-metadata part, with nothing before or after (no leading "v", no whitespace):
+- MAJOR, MINOR and PATCH are non-negative integers written with the ASCII digits 0-9, with no leading zeros
+  ("0" is valid, "01" is not).
+- The pre-release part is a hyphen followed by one or more dot-separated identifiers.
+- The build-metadata part is a plus sign followed by one or more dot-separated identifiers.
+- Every identifier (pre-release or build) is non-empty and consists only of the ASCII characters
+  0-9, A-Z, a-z and hyphen.
+- A pre-release identifier made only of digits is a numeric identifier and must not have leading zeros.
+  Build-metadata identifiers may have leading zeros.
+
+Precedence:
+1. Compare MAJOR, MINOR and PATCH numerically, in that order; the first difference decides.
+2. If they are equal, a version with a pre-release part has lower precedence than one without.
+3. If both have pre-release parts, compare their identifiers from left to right until one differs:
+   numeric identifiers are compared numerically; other identifiers are compared character by character in
+   ASCII order; a numeric identifier always has lower precedence than a non-numeric one. If all compared
+   identifiers are equal, the pre-release with more identifiers has higher precedence.
+4. Build metadata is ignored when determining precedence.
+
+If either argument is not a valid version string, raise ValueError.
+"""
+input_requirements = "a and b are str (they may be invalid version strings; then ValueError is raised)."
+output_requirements = "One of the ints -1, 0, 1."
+constraints = ["Use only the Python standard library."]
+input_validator = '''
+def validator(input):
+    args, kwargs = input["args"], input["kwargs"]
+    return len(args) == 2 and not kwargs and all(type(x) is str and len(x) <= 1000 for x in args)
+'''
+
+[[trusted_tests]]
+args = ["1.0.0", "2.0.0"]
+expect = -1
+
+[[trusted_tests]]
+args = ["1.10.0", "1.9.0"]
+expect = 1
+note = "numeric, not string, comparison"
+
+[[trusted_tests]]
+args = ["1.0.0-alpha", "1.0.0"]
+expect = -1
+
+[[trusted_tests]]
+args = ["1.0.0-alpha.1", "1.0.0-alpha.beta"]
+expect = -1
+note = "numeric identifiers sort before non-numeric ones"
+
+[[trusted_tests]]
+args = ["1.0.0+build.1", "1.0.0+build.2"]
+expect = 0
+
+[[trusted_tests]]
+args = ["01.0.0", "1.0.0"]
+raises = "ValueError"

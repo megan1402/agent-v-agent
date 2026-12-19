@@ -26,7 +26,7 @@ class TargetError(Exception):
     """The file or function cannot be hunted (the message says why and what to do)."""
 
 
-SOURCE_KINDS = ("docstring", "notes")  # planned: "tests", "docs", "prompt", "issue", "pull_request"
+SOURCE_KINDS = ("docstring", "notes", "prompt")  # planned: "tests", "docs", "issue", "pull_request"
 
 
 @dataclass

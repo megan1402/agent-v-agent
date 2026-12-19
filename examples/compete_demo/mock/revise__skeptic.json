@@ -1,0 +1,26 @@
+{
+ "by_iteration": {
+  "1": {
+   "response": {
+    "code_file": "skeptic_r1.py",
+    "changed": true,
+    "explanation": "copy each interval instead of appending the caller's list",
+    "addressed_failures": [
+     "T1"
+    ],
+    "root_causes": []
+   }
+  },
+  "2": {
+   "response": {
+    "code_file": "skeptic_r2.py",
+    "changed": true,
+    "explanation": "copy each interval and merge intervals that touch (<=)",
+    "addressed_failures": [
+     "T1"
+    ],
+    "root_causes": []
+   }
+  }
+ }
+}

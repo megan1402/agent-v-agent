@@ -1,0 +1,82 @@
+{
+ "by_iteration": {
+  "1": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 10], [2, 3]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 10]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "containment",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     },
+     {
+      "args_json": "[[[0, 0], [0, 0]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[0, 0]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "duplicate point intervals",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     }
+    ]
+   }
+  },
+  "2": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[10, 20], [1, 2], [15, 25]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 2], [10, 25]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "unsorted with a gap",
+      "spec_reference": "return the merged intervals sorted by start"
+     }
+    ]
+   }
+  },
+  "3": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 10], [2, 3]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 10]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "containment again",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     },
+     {
+      "args_json": "[[[0, 100], [50, 60], [70, 80]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[0, 100]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "one interval contains the rest",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     }
+    ]
+   }
+  }
+ }
+}

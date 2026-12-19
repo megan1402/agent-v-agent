@@ -1,4 +1,4 @@
-"""Command-line interface: run, hunt, resume, clarify, show, list, bench.
+"""Command-line interface: build, run, hunt, repro, resume, clarify, show, list, bench.
 
 Exit codes: 0 DONE, 1 DONE_WITH_FAILURES, 2 FAILED / refused / bad config, 3 AWAITING_CLARIFICATION,
 4 BUDGET_EXHAUSTED, 130 CANCELLED (Ctrl-C).
@@ -19,8 +19,11 @@ from ava import findings as F
 from ava.config import AppConfig, ConfigError, apply_mock, load_config, run_roles, validate_for_real_run
 from ava.execution import REFUSAL, DockerUnavailable, Runner, docker_available, select_runner
 from ava.execution.local_runner import WARNING
+from ava.build import BuildError, new_build_state
+from ava.compete import apply_model_overrides, history_markdown, new_compete_state
 from ava.hunt import new_hunt_state
 from ava.models import RunState, RunStateName as S
+from ava.stages import FatalRunError
 from ava.orchestrator import Orchestrator, new_state
 from ava.providers import build_providers
 from ava.providers.base import Provider
@@ -83,6 +86,11 @@ def _drive(state: RunState, store: RunStore, cfg: AppConfig) -> None:
     print_summary(state, console)
     if _hunt_outputs(state, store):
         _print_findings(state)
+    _build_outputs(state, store, final)
+    if state.mode.get("workflow") == "compete":
+        console.rule("Competition")
+        console.print(escape(state.final_message or ""))
+        console.print(f"round by round (versions, attacks, failures, revisions): ./ava history {store.run_id} [--code]")
     if final == S.AWAITING_CLARIFICATION:
         _print_questions(state)
         console.print(f"\nAnswer with: ./ava clarify {store.run_id}   then: ./ava resume {store.run_id}")
@@ -104,6 +112,42 @@ def _hunt_outputs(state: RunState, store: RunStore) -> bool:
         atomic_write(store.root / "repaired.py", repaired[0])
         atomic_write(store.root / "repair.diff", repaired[1])
     return True
+
+
+def _build_outputs(state: RunState, store: RunStore, final: S) -> None:
+    """Builds: the best code goes to solution.py in the run folder; into your project (--output) only when every
+    mandatory test passed, and never over a file that was not there when the build started (unless --force)."""
+    if not state.mode.get("build") or not state.best_candidate_id:
+        return
+    code = state.candidate(state.best_candidate_id).code
+    atomic_write(store.root / "solution.py", code)
+    console.rule("Result")
+    console.print(f"code: {store.root / 'solution.py'} ({state.best_candidate_id})")
+    out = state.mode.get("output_file")
+    if not out:
+        return
+    out = Path(out)
+    if final != S.DONE:
+        console.print(f"[yellow]{out} was not written: the code did not pass every mandatory test "
+                      f"(see report.md). Copy solution.py yourself if you want it anyway.[/]")
+    elif out.exists() and not state.mode.get("force") and not state.mode.get("output_existed"):
+        console.print(f"[yellow]{out} was created by something else during the build; not overwritten. "
+                      f"The code is in solution.py.[/]")
+    else:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(out, code)
+        console.print(f"[green]written to {out}[/]")
+
+
+def _agent_names(cfg: AppConfig, agents: Optional[str], minimum: int) -> list[str]:
+    names = [a.strip() for a in (agents.split(",") if agents else cfg.default_agents) if a.strip()]
+    for n in names:
+        if n not in cfg.agents:
+            _fail(f"unknown agent '{n}' (configured: {', '.join(cfg.agents)})")
+        cfg.agents[n].enabled = True
+    if len(names) < minimum:
+        _fail(f"at least {minimum} agent{'s are' if minimum > 1 else ' is'} needed")
+    return names
 
 
 def _print_findings(state: RunState) -> None:
@@ -149,13 +193,7 @@ def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="determi
         spec = load_task(task_dir)
     except TaskError as e:
         _fail(str(e))
-    names = [a.strip() for a in (agents.split(",") if agents else cfg.default_agents) if a.strip()]
-    for n in names:
-        if n not in cfg.agents:
-            _fail(f"unknown agent '{n}' (configured: {', '.join(cfg.agents)})")
-        cfg.agents[n].enabled = True
-    if len(names) < 2:
-        _fail("at least 2 agents are needed")
+    names = _agent_names(cfg, agents, 2)
     try:
         validate_for_real_run(cfg, run_roles(names))
     except ConfigError as e:
@@ -166,6 +204,129 @@ def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="determi
                        "runner": "unsafe-local" if unsafe_local else "docker", "budget_usd": cfg.max_cost_usd})
     store.save_state(state)
     console.print(f"run {store.run_id} ({'mock' if mock else 'real'} providers, agents: {', '.join(names)})")
+    _drive(state, store, cfg)
+
+
+@app.command()
+def compete(task_dir: Path,
+            rounds: Optional[int] = typer.Option(None, "--rounds", help="attack rounds (default: ava.toml)"),
+            patience: Optional[int] = typer.Option(None, "--patience", help="stop after N revision phases "
+                                                   "that fixed nothing"),
+            regression_policy: Optional[str] = typer.Option(None, "--regression-policy", help="reject | accept: "
+                                                            "may a revision break a test its parent passed?"),
+            same_model: Optional[str] = typer.Option(None, "--same-model", help="homogeneous competition: every "
+                                                     "agent uses this provider:model independently"),
+            agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic,optimizer"),
+            budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for the whole competition"),
+            mock: bool = typer.Option(False, "--mock", help="deterministic mock providers (free)"),
+            mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures (default: <task>/mock)"),
+            unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run code WITHOUT a sandbox (dev only)"),
+            ) -> None:
+    """Iterative competition: agents write code, attack each other's current versions, revise their own."""
+    cfg = _config(mock, budget)
+    comp = cfg.competition
+    if rounds is not None:
+        comp.max_rounds = rounds
+    if patience is not None:
+        comp.patience = patience
+    if regression_policy is not None:
+        if regression_policy not in ("reject", "accept"):
+            _fail("--regression-policy must be 'reject' or 'accept'")
+        comp.regression_policy = regression_policy  # type: ignore[assignment]
+    if not 1 <= comp.max_rounds <= 10 or not 1 <= comp.patience <= 10:
+        _fail("--rounds and --patience must be between 1 and 10")
+    if mock and same_model and not same_model.startswith("mock:"):
+        _fail("--mock never calls a real model; use --same-model mock:mock (or drop --mock)")
+    try:
+        spec = load_task(task_dir)
+    except TaskError as e:
+        _fail(str(e))
+    names = _agent_names(cfg, agents, 2)
+    store = RunStore.create(cfg.runs_dir, spec.task_id)
+    try:
+        state = new_compete_state(store.run_id, spec, task_dir.resolve(), cfg, names,
+                                  {"mock": mock, "unsafe_local": unsafe_local,
+                                   "runner": "unsafe-local" if unsafe_local else "docker",
+                                   "budget_usd": cfg.max_cost_usd,
+                                   **({"mock_dir": str(mock_dir.resolve())} if mock_dir else {})},
+                                  same_model=same_model)
+        validate_for_real_run(cfg, run_roles(names, synthesizer=False))
+    except (ConfigError, FatalRunError) as e:
+        _fail(str(e))
+    store.save_state(state)
+    c = state.mode["competition"]
+    console.print(f"competition {store.run_id} ({'mock' if mock else 'real'} providers, {c['kind']}: "
+                  + ", ".join(f"{a}={m}" for a, m in c["models"].items()) + f"; up to {comp.max_rounds} rounds, "
+                  f"regression policy {comp.regression_policy}, at most ${cfg.max_cost_usd:.2f} in total)")
+    _drive(state, store, cfg)
+
+
+@app.command()
+def history(run_id: str, code: bool = typer.Option(False, "--code", help="include every code version and the "
+                                                    "diff of each revision")) -> None:
+    """Show a competition round by round: versions, attacks, verified failures, revisions, the winner and why."""
+    store, state, _ = _open(run_id)
+    lines = history_markdown(state, code=code)
+    if not lines:
+        _fail("this run is not a competition (start one with `ava compete`)")
+    from rich.markdown import Markdown
+    console.print(Markdown("\n".join(lines)))
+    atomic_write(store.root / "history.md", "\n".join(lines) + "\n")
+    console.print(f"saved: {store.root / 'history.md'}")
+
+
+@app.command()
+def build(request: Optional[str] = typer.Argument(None, help="what to build, in plain words"),
+          request_file: Optional[Path] = typer.Option(None, "--from", "-r", help="read the request from a file "
+                                                      "(text/markdown; >>> examples become trusted tests)"),
+          output: Optional[Path] = typer.Option(None, "--output", "-o", help="write the finished code here "
+                                                "(only if it passes every mandatory test)"),
+          force: bool = typer.Option(False, "--force", help="allow --output to replace an existing file"),
+          function: Optional[str] = typer.Option(None, "--function", "-f", help="function name to use"),
+          signature: Optional[str] = typer.Option(None, "--signature", help="exact header, e.g. "
+                                                  "'def f(s: str) -> int' (skips the interface draft)"),
+          mock: bool = typer.Option(False, "--mock", help="deterministic mock providers"),
+          mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures for --mock"),
+          unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run code WITHOUT a sandbox (dev only)"),
+          non_interactive: bool = typer.Option(False, "--non-interactive", help="exclude ambiguous tests, never pause"),
+          agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic,optimizer"),
+          budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for this run")) -> None:
+    """Build a function from a plain request: agents compete, attack each other's code, and the tests run in the
+    sandbox. Unclear points become questions for you."""
+    if (request is None) == (request_file is None):
+        _fail("give the request either as text or with --from FILE (not both)")
+    try:
+        text = request if request is not None else request_file.read_text()  # type: ignore[union-attr]
+    except (OSError, UnicodeDecodeError) as e:
+        _fail(str(e))
+    if output is not None and output.exists() and not force:
+        _fail(f"{output} already exists; use --force to replace it, or choose another --output")
+    if output is not None and output.suffix != ".py":
+        _fail("--output must be a .py file")
+    cfg = _config(mock, budget)
+    names = _agent_names(cfg, agents, 2)
+    try:
+        validate_for_real_run(cfg, run_roles(names))
+    except ConfigError as e:
+        _fail(str(e))
+    if mock and not (mock_dir and mock_dir.is_dir()):
+        _fail("--mock replays recorded answers and needs --mock-dir with fixtures (try --from "
+              "examples/plain_request/request.md --mock-dir examples/parse_duration/mock); drop --mock to use real models.")
+    store = RunStore.create(cfg.runs_dir, "build")
+    try:
+        state = new_build_state(store.run_id, text, cfg, names, {
+            "mock": mock, "unsafe_local": unsafe_local, "non_interactive": non_interactive, "force": force,
+            "output_existed": bool(output and output.exists()),
+            "runner": "unsafe-local" if unsafe_local else "docker"}, mock_dir or Path.cwd() / "mock",
+            function=function, signature=signature, output=output)
+    except BuildError as e:
+        _fail(str(e))
+    store.save_state(state)
+    console.print(f"build {store.run_id} ({'mock' if mock else 'real'} providers, agents: {', '.join(names)})")
+    if state.mode["interface_drafted"]:
+        console.print(f"interface: {state.spec.signature}")
+    for why in state.mode["skipped_examples"]:
+        console.print(f"[dim]  example not used: {why}[/]")
     _drive(state, store, cfg)
 
 
@@ -189,13 +350,7 @@ def hunt(file: Path = typer.Argument(..., help="Python file with the function to
         target = load_target(file, function, [notes_source(p) for p in spec])
     except (TargetError, OSError, UnicodeDecodeError) as e:
         _fail(str(e))
-    names = [a.strip() for a in (agents.split(",") if agents else cfg.default_agents) if a.strip()]
-    for n in names:
-        if n not in cfg.agents:
-            _fail(f"unknown agent '{n}' (configured: {', '.join(cfg.agents)})")
-        cfg.agents[n].enabled = True
-    if not names:
-        _fail("at least 1 agent is needed")
+    names = _agent_names(cfg, agents, 1)
     roles = run_roles(names, synthesizer=repair)
     try:
         validate_for_real_run(cfg, roles)
@@ -279,6 +434,7 @@ def _open(run_id: str) -> tuple[RunStore, RunState, AppConfig]:
     state = store.load_state()
     if state.mode.get("mock"):
         apply_mock(cfg)
+    apply_model_overrides(cfg, state.mode)  # competitions: the models (and equal max_tokens) they started with
     cfg.max_cost_usd = state.budget.max_cost_usd
     return store, state, cfg
 
@@ -346,8 +502,12 @@ def bench(config: str = typer.Argument(..., help="B1-B4, C1-C4, B, C or all (com
           tasks: int = typer.Option(30, "--tasks"), mock: bool = typer.Option(False, "--mock"),
           unsafe_local: bool = typer.Option(False, "--unsafe-local"), repeats: int = typer.Option(3, "--repeats"),
           dataset: Optional[Path] = typer.Option(None, "--dataset", help="HumanEval+ Mini .jsonl.gz"),
-          confirm_spend: bool = typer.Option(False, "--confirm-spend", help="allow real API spending")) -> None:
+          confirm_spend: bool = typer.Option(False, "--confirm-spend", help="allow real API spending"),
+          budget: Optional[float] = typer.Option(None, "--budget", help="cap per run in USD (default: ava.toml)"),
+          max_total: Optional[float] = typer.Option(None, "--max-total", help="hard limit in USD for the whole "
+                                                    "benchmark: a run starts only if its cap still fits")) -> None:
     """Research benchmark: B1-B4, C1-C3 (+C4), B, C or all, over the first N HumanEval+ tasks."""
     from ava.bench.runner import bench_main
 
-    raise typer.Exit(bench_main(config, tasks, mock, unsafe_local, repeats, dataset, console, confirm_spend))
+    raise typer.Exit(bench_main(config, tasks, mock, unsafe_local, repeats, dataset, console, confirm_spend,
+                                budget, max_total))

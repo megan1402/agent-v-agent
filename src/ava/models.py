@@ -168,6 +168,8 @@ class TestCase(BaseModel):
     flags: list[str] = Field(default_factory=list)
     derived_from: Optional[str] = None
     probe_outcome: Optional[str] = None
+    # why the test is UNRESOLVED (excluded from the suite): every unresolved test records one
+    unresolved_reason: str = ""
     crosschecked: bool = False
     spec_version: int = 1
     created_iteration: int = 0
@@ -225,6 +227,9 @@ class TaskSpec(BaseModel):
     clarifications: list[Clarification] = Field(default_factory=list)
     input_validator: Optional[str] = None
     output_checker: Optional[str] = None
+    # inputs whose values do not fit the parameter annotations are outside the spec (set for `ava build`, where
+    # AVA chose the signature; off elsewhere so benchmark tasks keep their semantics)
+    enforce_param_types: bool = False
 
 
 # --------------------------------------------------------------------------- candidates & results
@@ -237,6 +242,8 @@ class Usage(BaseModel):
     usage_reported_usd: float = 0.0
     latency_ms: float = 0.0
     calls: int = 0
+    # why the call produced no usable result ("" when it did): provider error, truncation, invalid output
+    failure: str = ""
 
     def add(self, other: "Usage") -> None:
         self.tokens_in += other.tokens_in
@@ -271,7 +278,7 @@ class Candidate(BaseModel):
     complexity: Complexity = Field(default_factory=Complexity)
     parent_ids: list[str] = Field(default_factory=list)
     usage: Usage = Field(default_factory=Usage)
-    origin: Literal["solve", "repair", "synth", "verify_repair", "target"] = "solve"  # target: code under review
+    origin: Literal["solve", "repair", "synth", "verify_repair", "target", "revise"] = "solve"  # target: code under review
     explanation: str = ""
     root_causes: list[RootCauseClaim] = Field(default_factory=list)
 
@@ -343,6 +350,17 @@ class StageCost(BaseModel):
     tokens_out: int = 0
     latency_ms: float = 0.0
     calls: int = 0
+    # failures and retries are part of the bill (see Budget): calls whose result could not be used, provider
+    # retries (e.g. HTTP 429) and the time spent waiting for them, attempts whose billing is unknown (charged at
+    # their worst case in unconfirmed_usd), and the reasoning tokens inside tokens_out when the API reports them
+    failed_calls: int = 0
+    retries: int = 0
+    retry_wait_s: float = 0.0
+    unconfirmed_usd: float = 0.0
+    reasoning_tokens: int = 0
+    # estimated money actually charged: model cost (+ unconfirmed) of calls to paid providers only; free-tier calls
+    # add nothing. usage_reported_usd stays the model cost at list price (comparable across runs and tiers).
+    billed_usd: float = 0.0
 
 
 class BudgetState(BaseModel):
@@ -351,11 +369,17 @@ class BudgetState(BaseModel):
     reserved_usd: float = 0.0  # currently outstanding reservations
     total_reserved_usd: float = 0.0  # cumulative reservations ("estimated")
     usage_reported_usd: float = 0.0
+    # worst-case charge for attempts that failed after the request may have been processed (connection lost,
+    # server error, unreadable reply): billing unknown, so counted against the limit as if fully billed
+    unconfirmed_usd: float = 0.0
+    billed_usd: float = 0.0  # estimated actual bill (see StageCost.billed_usd)
     tokens_in: int = 0
     tokens_out: int = 0
     reserved_tokens: int = 0
     per_stage: dict[str, StageCost] = Field(default_factory=dict)
     per_agent: dict[str, StageCost] = Field(default_factory=dict)
+    # competitions: equal spending caps per competitor (empty elsewhere)
+    agent_caps_usd: dict[str, float] = Field(default_factory=dict)
 
 
 class RunState(BaseModel):

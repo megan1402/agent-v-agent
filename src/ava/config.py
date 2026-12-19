@@ -30,6 +30,13 @@ class ProviderConfig(BaseModel):
     base_url: str
     key_env: str
     capabilities: dict[str, Any] = Field(default_factory=dict)
+    # retries for rate limits (HTTP 429), overload and server errors: bounded, waiting what the provider asks
+    max_retries: int = 4
+    max_retry_wait_s: float = 60.0  # longest single wait; a longer requested wait fails the call instead
+    # The key belongs to a free-tier project (verify in the provider's console first): calls cost no money, so they
+    # add $0 to the estimated bill (billed_usd). Model cost at list price (usage_reported_usd) is still recorded
+    # and still counts against the run budget and equal shares, so results stay comparable with paid runs.
+    free_tier: bool = False
 
 
 class RoleConfig(BaseModel):
@@ -43,6 +50,35 @@ class RoleConfig(BaseModel):
     enabled: bool = True
     inference: dict[str, Any] = Field(default_factory=dict)
     capabilities: dict[str, Any] = Field(default_factory=dict)
+
+
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+class StageLimits(BaseModel):
+    """Per-stage limits for competitors, identical for every competitor. None = the agent's own setting."""
+
+    max_tokens: Optional[int] = None   # output limit (reasoning tokens included, for reasoning models)
+    effort: Optional[str] = None       # reasoning effort, sent only to providers that support it
+    max_tests: Optional[int] = None    # attack / blackbox: how many tests to ask for (and keep)
+
+
+class CompetitionConfig(BaseModel):
+    """The iterative competition (``workflow = "compete"``). See PLAN.md section 3."""
+
+    max_rounds: int = 3            # attack rounds; a revision phase sits between consecutive rounds
+    patience: int = 2              # stop when the best verified score has not improved for this many rounds
+    regression_policy: Literal["reject", "accept"] = "reject"  # a revision that breaks a test its parent passed
+    agent_share: float = 0.7       # fraction of the run budget split equally among the competitors
+    est_input_tokens: int = 6000   # input size assumed when checking that a round is affordable
+    # each stage configurable on its own ([competition.attack] etc.)
+    solve: StageLimits = Field(default_factory=StageLimits)
+    blackbox: StageLimits = Field(default_factory=StageLimits)
+    attack: StageLimits = Field(default_factory=lambda: StageLimits(max_tests=10))
+    revise: StageLimits = Field(default_factory=StageLimits)
+
+    def limits(self, stage: str) -> StageLimits:
+        return getattr(self, stage) if stage in ("solve", "blackbox", "attack", "revise") else StageLimits()
 
 
 class AppConfig(BaseModel):
@@ -61,6 +97,7 @@ class AppConfig(BaseModel):
     prices: dict[str, Price] = Field(default_factory=dict)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
     runs_dir: Path = REPO_ROOT / "runs"
+    competition: CompetitionConfig = Field(default_factory=CompetitionConfig)
 
     def role(self, name: str) -> RoleConfig:
         if name == "adjudicator":
@@ -130,6 +167,7 @@ def load_config(path: Optional[Path] = None, env: Optional[dict[str, str]] = Non
         "synthesizer": RoleConfig(name="synthesizer", role="synthesizer", **raw.get("synthesizer", {})),
         "prices": {m: Price(**p) for m, p in raw.get("prices", {}).items()},
         "providers": {n: ProviderConfig(name=n, **p) for n, p in raw.get("providers", {}).items()},
+        "competition": CompetitionConfig(**raw.get("competition", {})),
     }
     if env.get("AVA_RUNS_DIR"):
         data["runs_dir"] = Path(env["AVA_RUNS_DIR"])
@@ -154,6 +192,21 @@ def validate_static(cfg: AppConfig) -> None:
         raise ConfigError("budget.max_repair_iterations must be between 0 and 10")
     if cfg.concurrency < 1:
         raise ConfigError("run.concurrency must be >= 1")
+    comp = cfg.competition
+    if not 1 <= comp.max_rounds <= 10:
+        raise ConfigError("competition.max_rounds must be between 1 and 10")
+    if not 1 <= comp.patience <= 10:
+        raise ConfigError("competition.patience must be between 1 and 10")
+    if not 0.1 <= comp.agent_share <= 0.95:
+        raise ConfigError("competition.agent_share must be between 0.1 and 0.95")
+    for stage in ("solve", "blackbox", "attack", "revise"):
+        lim = comp.limits(stage)
+        if lim.max_tokens is not None and lim.max_tokens < 16:
+            raise ConfigError(f"competition.{stage}.max_tokens must be >= 16")
+        if lim.effort is not None and lim.effort not in EFFORTS:
+            raise ConfigError(f"competition.{stage}.effort must be one of {', '.join(EFFORTS)}")
+        if lim.max_tests is not None and not 1 <= lim.max_tests <= 20:
+            raise ConfigError(f"competition.{stage}.max_tests must be between 1 and 20")
     for name, prov in cfg.providers.items():
         if name in BUILTIN_PROVIDERS:
             raise ConfigError(f"[providers.{name}] '{name}' is a built-in provider name; choose another")
@@ -161,6 +214,10 @@ def validate_static(cfg: AppConfig) -> None:
             raise ConfigError(f"[providers.{name}] base_url must start with https://")
         if not prov.key_env:
             raise ConfigError(f"[providers.{name}] key_env must name the environment variable holding the key")
+        if not 0 <= prov.max_retries <= 10:
+            raise ConfigError(f"[providers.{name}] max_retries must be between 0 and 10")
+        if not 0 < prov.max_retry_wait_s <= 300:
+            raise ConfigError(f"[providers.{name}] max_retry_wait_s must be between 0 and 300")
     known = BUILTIN_PROVIDERS | set(cfg.providers)
     for role in [*cfg.agents.values(), cfg.adjudicator, cfg.synthesizer]:
         if role.provider not in known:

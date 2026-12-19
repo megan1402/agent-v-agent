@@ -1,7 +1,8 @@
 """Structured LLM calls: budget reservation -> provider -> usage settlement -> Pydantic validation.
 
-On a parse/validation failure the call is retried ONCE with the error attached; if it fails again
-the step is reported as failed (``None``). Mock and real providers share this exact path.
+On a parse/validation failure the call is retried ONCE with the error attached (after a truncated reply: with a
+request to reason briefly and return fewer items); if it fails again the step is reported as failed (``None``, with
+``usage.failure`` saying why). Every attempt is paid for and recorded. Mock and real providers share this path.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from pydantic import BaseModel, ValidationError
 from ava.budget import Budget
 from ava.config import AppConfig, ConfigError
 from ava.models import Usage
-from ava.providers.base import LLMRequest, Provider, ProviderError
+from ava.providers.base import Attempt, LLMRequest, Provider, ProviderError
 
 T = TypeVar("T", bound=BaseModel)
 VALIDATE_TIMEOUT_S = 90.0
@@ -65,18 +66,28 @@ class LLM:
         self.sem = asyncio.Semaphore(concurrency)
         self.failures: list[str] = []
 
+    def _billed(self, provider: str) -> bool:
+        """False only for a configured provider whose key is marked free_tier."""
+        conf = self.cfg.providers.get(provider)
+        return not (conf is not None and conf.free_tier)
+
     def _provider(self, provider: str) -> Provider:
         if provider not in self.providers:
             raise ConfigError(f"provider '{provider}' is not initialised")
         return self.providers[provider]
 
     async def call(self, role_name: str, stage: str, system: str, user: str, out_model: type[T],
-                   meta: Optional[dict[str, Any]] = None, agent_label: Optional[str] = None
+                   meta: Optional[dict[str, Any]] = None, agent_label: Optional[str] = None,
+                   max_tokens: Optional[int] = None, effort: Optional[str] = None
                    ) -> tuple[Optional[T], Usage]:
-        """Make one structured call (plus at most one validation retry)."""
+        """Make one structured call (plus at most one retry after an unusable reply).
+
+        ``max_tokens`` / ``effort`` override the role's settings for this call (competitions set them per stage,
+        identically for every competitor). When no result is usable, ``usage.failure`` says why."""
         role = self.cfg.role(role_name)
         provider = self._provider(role.provider)
         caps = provider.capabilities(role.model, role.capabilities)
+        billed = self._billed(role.provider)
         schema = strict_schema(out_model)
         sys_prompt = system
         if caps.structured_output != "json_schema":
@@ -84,32 +95,50 @@ class LLM:
                            f"this JSON schema:\n{json.dumps(schema)}")
         agent = agent_label or role_name
         meta = {**(meta or {}), "stage": stage, "agent": agent}
+        limit = max_tokens or role.max_tokens
+        inference = dict(role.inference)
+        if effort is not None:
+            inference["effort"] = effort
+        effort_note = None
+        if inference.get("effort") and not caps.supports_effort:
+            effort_note = f"effort '{inference['effort']}' not sent: provider '{role.provider}' does not support it"
         usage = Usage()
         prompt = user
         last_error = ""
         for attempt in (1, 2):
+            last_error = ""  # each attempt is recorded with ITS OWN error (a stale one made successes look failed)
             req = LLMRequest(system=sys_prompt, user=prompt, schema=schema, schema_name=out_model.__name__,
-                             max_tokens=role.max_tokens, model=role.model, inference=dict(role.inference),
-                             meta=meta)
+                             max_tokens=limit, model=role.model, inference=inference, meta=meta)
             est_in = (len(sys_prompt) + len(prompt)) // 3 + 50
-            reservation = self.budget.reserve(role.model, est_in, role.max_tokens, stage, agent)
+            reservation = self.budget.reserve(role.model, est_in, limit, stage, agent, billed=billed)
             usage.reserved_usd += reservation.cost_usd
             try:
                 async with self.sem:
                     resp = await provider.complete(req, caps)  # type: ignore[call-arg]
             except ProviderError as e:
+                unconfirmed = self.budget.record_attempts(reservation, e.attempts, max(0, len(e.attempts) - 1))
+                if e.billed_unknown and not any(a.billed_unknown for a in e.attempts):
+                    unconfirmed += self.budget.record_attempts(reservation, [_unknown(e)], 0)
                 self.budget.release(reservation)
+                self.budget.record_failed_call(stage, agent)
                 self.record(stage, agent, {"attempt": attempt, "request": _req_dump(req), "error": str(e),
-                                           "billed_unknown": e.billed_unknown})
-                self.failures.append(f"{stage}/{agent}: provider error: {e}")
+                                           "billed_unknown": e.billed_unknown, "unconfirmed_usd": unconfirmed,
+                                           "provider_attempts": [vars(a) for a in e.attempts],
+                                           "effort_note": effort_note})
+                usage.failure = f"provider error: {e}"[:500]
+                self.failures.append(f"{stage}/{agent}: {usage.failure}")
                 return None, usage
             except BaseException:
                 self.budget.release(reservation)
                 raise
-            cost = self.budget.settle(reservation, resp.tokens_in, resp.tokens_out, resp.latency_ms)
+            if resp.retried:
+                self.budget.record_attempts(reservation, resp.retried, len(resp.retried))
+            cost = self.budget.settle(reservation, resp.tokens_in, resp.tokens_out, resp.latency_ms,
+                                      resp.reasoning_tokens)
             usage.add(Usage(tokens_in=resp.tokens_in, tokens_out=resp.tokens_out, usage_reported_usd=cost,
                             latency_ms=resp.latency_ms, calls=1))
             parsed: Optional[T] = None
+            truncated = resp.stop_reason == "max_tokens"
             try:
                 data = extract_json(resp.text)
                 if isinstance(data, dict) and data.get("__refusal__"):
@@ -117,15 +146,28 @@ class LLM:
                 parsed = out_model.model_validate(data)
             except (ValueError, ValidationError) as e:
                 last_error = str(e)[:2000]
+                if truncated:
+                    last_error = (f"reply cut off at the output limit (max_tokens={limit}, "
+                                  f"{resp.reasoning_tokens or 'unknown'} reasoning tokens) before usable JSON")
             self.record(stage, agent, {"attempt": attempt, "request": _req_dump(req), "response": resp.text,
                                        "tokens_in": resp.tokens_in, "tokens_out": resp.tokens_out,
+                                       "reasoning_tokens": resp.reasoning_tokens,
+                                       "raw_usage": resp.raw_usage, "usage_note": resp.usage_note or None,
                                        "usage_reported_usd": cost, "reserved_usd": reservation.cost_usd,
-                                       "stop_reason": resp.stop_reason, "validation_error": last_error or None})
+                                       "stop_reason": resp.stop_reason, "validation_error": last_error or None,
+                                       "provider_retries": [vars(a) for a in resp.retried],
+                                       "effort_note": effort_note})
             if parsed is not None:
                 return parsed, usage
-            prompt = (f"{user}\n\n---\nYour previous reply could not be used. Validation error:\n{last_error}\n"
-                      "Reply again with ONLY a valid JSON object matching the schema.")
-        self.failures.append(f"{stage}/{agent}: invalid structured output after retry: {last_error[:200]}")
+            self.budget.record_failed_call(stage, agent)
+            if truncated:
+                prompt = (f"{user}\n\n---\nYour previous reply was cut off at the output limit before any usable "
+                          "JSON was written. Reason briefly, keep every text field short, and return fewer items.")
+            else:
+                prompt = (f"{user}\n\n---\nYour previous reply could not be used. Validation error:\n{last_error}\n"
+                          "Reply again with ONLY a valid JSON object matching the schema.")
+        usage.failure = ("truncated: " if truncated else "invalid structured output: ") + last_error[:400]
+        self.failures.append(f"{stage}/{agent}: {usage.failure[:200]} (after retry)")
         return None, usage
 
     async def validate_model(self, role_name: str) -> None:
@@ -134,7 +176,8 @@ class LLM:
         provider = self._provider(role.provider)
         req = LLMRequest(system="Reply with {}.", user="ping", schema={}, schema_name="", max_tokens=16,
                          model=role.model, meta={"stage": "validate", "agent": role_name})
-        reservation = self.budget.reserve(role.model, 20, 16, "validate", role_name)
+        reservation = self.budget.reserve(role.model, 20, 16, "validate", role_name,
+                                          billed=self._billed(role.provider))
         caps = provider.capabilities(role.model, {"structured_output": "prompt", "supports_effort": False})
         try:
             resp = await asyncio.wait_for(provider.complete(req, caps), VALIDATE_TIMEOUT_S)  # type: ignore[call-arg]
@@ -146,6 +189,10 @@ class LLM:
             self.budget.release(reservation)
             raise ConfigError(f"[{role_name}] validation call to {role.provider}:{role.model} failed: {e}") from e
         self.budget.settle(reservation, resp.tokens_in, resp.tokens_out, resp.latency_ms)
+
+
+def _unknown(e: ProviderError) -> Attempt:
+    return Attempt(0, str(e)[:200], billed_unknown=True)
 
 
 def _req_dump(req: LLMRequest) -> dict[str, Any]:

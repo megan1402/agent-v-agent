@@ -15,8 +15,13 @@ from ava.agents import calls
 from ava.config import AppConfig, run_roles
 from ava.execution import ExecLimits, Runner, run_and_judge
 from ava.llm import LLM
-from ava.models import (Adjudication, Candidate, Clarification, Evaluation, ExecStatus, Phase, RunState, RunStateName as S, TestCase, TestStatus, TestSuite, Trust)
+from ava.models import (Candidate, Clarification, Evaluation, ExecStatus, Phase, RunState, RunStateName as S,
+                        TestCase, TestStatus, TestSuite, Trust)
 from ava.store import RunStore
+
+
+# prefix of TestCase.unresolved_reason when adjudication produced no verdict (infrastructure, not ambiguity)
+NO_VERDICT = "no verdict: "
 
 
 class FatalRunError(Exception):
@@ -208,15 +213,22 @@ class Stages:
                         Trust.DETERMINISTIC)
         to_llm = [t for t in st.tests if t.status == TestStatus.PENDING]
         if to_llm:
+            missing: dict[str, str] = {}
             verdicts = await A.llm_adjudicate(self.llm, spec, to_llm, self.cfg.llm_batch_size,
                                               seed=f"{st.run_id}-{spec.version}-{len(st.tests)}",
-                                              grounded=self.grounded_adjudication)
+                                              grounded=self.grounded_adjudication, missing=missing)
             for t in to_llm:
-                adj = verdicts.get(t.id) or Adjudication(
-                    verdict="ambiguous", confidence="low", reasoning="adjudicator returned no verdict",
-                    adjudicator_model=self.cfg.adjudicator.model, spec_version=spec.version)
-                A.apply(t, adj, Trust.LLM_ADJUDICATED)
-            self.log(f"adjudicated {len(to_llm)} test(s): {E.status_counts(to_llm)}")
+                adj = verdicts.get(t.id)
+                if adj is not None:
+                    A.apply(t, adj, Trust.LLM_ADJUDICATED)
+                    continue
+                # no verdict is an infrastructure outcome, not a judgement on the test: never "ambiguous"
+                reason = missing.get(t.id, "the adjudicator returned no verdict")
+                t.status = TestStatus.UNRESOLVED
+                t.unresolved_reason = f"{NO_VERDICT}{reason}"
+                t.flags.append(t.unresolved_reason)
+            self.log(f"adjudicated {len(to_llm)} test(s): {E.status_counts(to_llm)}"
+                     + (f"; {len(missing)} got no verdict ({next(iter(missing.values()))[:120]})" if missing else ""))
         if not st.pending_repair:
             if await self._probes() or await self._crosscheck():
                 return S.EXECUTE
@@ -236,6 +248,8 @@ class Stages:
             for t in ambiguous:
                 t.status = TestStatus.UNRESOLVED
                 t.flags.append("excluded: ambiguous (non-interactive run)")
+                why = (t.adjudication.reasoning if t.adjudication else "") or "no reason given"
+                t.unresolved_reason = f"ambiguous: the specification does not settle the expected result ({why[:300]})"
             for q in A.consolidate([], conflicts, spec.version):
                 q.id = f"q{len(st.clarifications) + 1}"
                 st.clarifications.append(q)
@@ -273,6 +287,8 @@ class Stages:
             else:
                 probe.probe_outcome = "disagreement: unresolved"
                 probe.status = TestStatus.UNRESOLVED
+                probe.unresolved_reason = (f"probe: implementations disagree and the investigation did not settle it "
+                                           f"({adj.reasoning[:200]})")
         return added
 
     def crosscheck_targets(self) -> list[TestCase]:

@@ -261,3 +261,38 @@ def test_bench_runs_on_real_dataset_file_if_downloaded(tmp_path: Path) -> None:
         pytest.skip("HumanEval+ Mini not downloaded (bench/data is git-ignored); see README")
     assert len(tasks) == 30 and tasks[0].task_id == "HumanEval/0"
     assert all(heldout.public_task(t).trusted_tests for t in tasks)
+
+
+def test_total_limit_rule() -> None:
+    from ava.bench.runner import may_start
+
+    assert may_start(0.0, 0.25, None) and may_start(0.50, 0.25, 0.75) and not may_start(0.5001, 0.25, 0.75)
+    assert may_start(0.0, 0.25, 0.25) and not may_start(0.0, 0.26, 0.25)
+
+
+def test_bench_stops_at_the_hard_total_limit(dataset: Path, tmp_path: Path) -> None:
+    # every run may spend up to its $0.20 cap, so after one run that spent anything a second would not fit
+    proc = cli("bench", "B1", "--tasks", "3", "--repeats", "1", "--mock", "--unsafe-local", "--budget", "0.2",
+               "--max-total", "0.2", "--dataset", str(dataset), runs_dir=tmp_path / "runs",
+               env={"AVA_BENCH_DIR": str(tmp_path)}, timeout=600)
+    assert proc.returncode == 0, proc.stdout[-3000:]
+    assert "2 run(s) not started: the total limit $0.20 was reached" in proc.stdout
+    (bench_dir,) = [p for p in tmp_path.iterdir() if p.name != "runs"]
+    con = sqlite3.connect(bench_dir / "index.sqlite")
+    assert con.execute("SELECT COUNT(*) FROM runs").fetchone()[0] == 1
+    summary = (bench_dir / "summary.md").read_text()
+    assert "of a hard limit of $0.20" in summary and "Stopped early:** 2 run(s)" in summary
+
+
+def test_bench_states_the_total_before_spending(dataset: Path, tmp_path: Path) -> None:
+    env = {"AVA_BENCH_DIR": str(tmp_path), "ANTHROPIC_API_KEY": "sk-test-not-real"}
+    proc = cli("bench", "B1,C2", "--tasks", "3", "--repeats", "1", "--unsafe-local", "--budget", "0.25",
+               "--max-total", "0.75", "--dataset", str(dataset), runs_dir=tmp_path, env=env)
+    assert proc.returncode == 2 and "9 runs, each capped at $0.25; at most $0.75 in total" in proc.stdout
+    proc = cli("bench", "B1", "--tasks", "1", "--unsafe-local", "--budget", "0.5", "--max-total", "0.25",
+               "--dataset", str(dataset), runs_dir=tmp_path, env=env)
+    assert proc.returncode == 2 and "not even one run could start" in proc.stdout
+    proc = cli("bench", "B1", "--tasks", "1", "--mock", "--unsafe-local", "--budget", "0.05",
+               "--dataset", str(dataset), runs_dir=tmp_path, env=env)  # mock synthesizer: 16000 tokens x $5/M = $0.08
+    assert proc.returncode == 2 and "below the most one call can cost ($0.08" in proc.stdout
+    assert not any(tmp_path.iterdir())

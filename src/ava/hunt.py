@@ -30,7 +30,7 @@ from ava.models import (BudgetState, Candidate, Evaluation, ExecResult, ExecStat
 from ava.stages import FatalRunError, gather
 from ava.stages_loop import RunStages
 from ava.target import Target
-from ava.workflows import WorkflowStages
+from ava.compete import CompeteStages
 
 
 def new_hunt_state(run_id: str, target: Target, cfg: AppConfig, agents: list[str], repair: bool,
@@ -47,7 +47,7 @@ def new_hunt_state(run_id: str, target: Target, cfg: AppConfig, agents: list[str
                     budget=BudgetState(max_cost_usd=cfg.max_cost_usd, max_total_tokens=cfg.max_total_tokens))
 
 
-class HuntStages(WorkflowStages):
+class HuntStages(CompeteStages):
     """Dispatches on ``mode["workflow"]``: ``hunt`` handled here, everything else by the parent classes."""
 
     @property

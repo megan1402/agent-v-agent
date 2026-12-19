@@ -9,10 +9,18 @@ Fixture lookup for a call (stage S, agent A): ``S__A.json`` then ``S.json``. For
 * ``{"responses": [obj | "raw text", ...]}`` - nth call gets nth reply (last one repeats)
 * ``{"by_spec_version": {"1": fixture, "2": fixture, "default": fixture}}``
 * ``{"by_iteration": {"0": fixture, ...}}``  - keyed on meta["iteration"]
+* ``{"by_call": {"0": fixture, ..., "default": fixture}}`` - keyed on how many calls this stage/agent made before
 * ``{"rules": [{"match": {...}, "reply": {...}}], "default": {...}, "list_key": "verdicts",
   "label_key": "test_label"}`` - per-item stages: one reply per ``meta["items"]`` entry, the first
   rule whose ``match`` is a subset of the item wins.
 * any object may use ``"code_file": "x.py"`` which is replaced by ``"code": <file contents>``.
+
+Failure replies (reproduce what real providers do; usable anywhere a reply is):
+
+* ``{"__truncated__": true}`` - the model spent the whole output limit (e.g. on reasoning) and returned no text:
+  empty reply, ``tokens_out = max_tokens``, ``stop_reason = "max_tokens"`` (billed like the real thing).
+* ``{"__provider_error__": "rate_limited"}`` - the call fails as a rate-limited request does after the provider's
+  bounded retries (HTTP 429, not billed). ``"server_error"`` fails as a possibly-processed request (billing unknown).
 """
 
 from __future__ import annotations
@@ -22,7 +30,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from ava.providers.base import Capabilities, LLMRequest, LLMResponse, ProviderError
+from ava.providers.base import Attempt, Capabilities, LLMRequest, LLMResponse, ProviderError
 
 
 class MockProvider:
@@ -50,6 +58,13 @@ class MockProvider:
             n = self.calls.get(key, 0)
             self.calls[key] = n + 1
             reply = self._resolve(fixture, req.meta, n)
+            tokens_in = (len(req.system) + len(req.user)) // 4 + 1
+            if isinstance(reply, dict) and reply.get("__truncated__"):
+                return LLMResponse(text="", tokens_in=tokens_in, tokens_out=req.max_tokens, model=req.model,
+                                   latency_ms=self.latency_s * 1000, stop_reason="max_tokens",
+                                   reasoning_tokens=req.max_tokens)
+            if isinstance(reply, dict) and reply.get("__provider_error__"):
+                raise _mock_error(reply["__provider_error__"])
             text = reply if isinstance(reply, str) else json.dumps(reply)
         tokens_in = (len(req.system) + len(req.user)) // 4 + 1
         return LLMResponse(text=text, tokens_in=tokens_in, tokens_out=len(text) // 4 + 1,
@@ -67,6 +82,9 @@ class MockProvider:
         if isinstance(fx, dict) and "by_spec_version" in fx:
             table = fx["by_spec_version"]
             return self._resolve(table.get(str(meta.get("spec_version", 1)), table.get("default")), meta, n)
+        if isinstance(fx, dict) and "by_call" in fx:
+            table = fx["by_call"]
+            return self._resolve(table.get(str(n), table.get("default")), meta, n)
         if isinstance(fx, dict) and "by_iteration" in fx:
             table = fx["by_iteration"]
             return self._resolve(table.get(str(meta.get("iteration", 0)), table.get("default")), meta, n)
@@ -100,6 +118,20 @@ class MockProvider:
         if isinstance(obj, list):
             return [self._expand(v) for v in obj]
         return obj
+
+
+def _mock_error(kind: str) -> ProviderError:
+    if kind == "rate_limited":
+        attempts = [Attempt(429, "rate limited (HTTP 429)", wait_s=17.0) for _ in range(4)] + [
+            Attempt(429, "rate limited (HTTP 429)")]
+        return ProviderError("mock: rate limited (HTTP 429): Rate limit reached for model on tokens per minute "
+                             "(TPM): Limit 8000. Please try again in 16.0575s. [gave up after 5 attempt(s)]",
+                             billed_unknown=False, attempts=attempts)
+    if kind == "server_error":
+        return ProviderError("mock: API error (HTTP 502): bad gateway [gave up after 2 attempt(s)]",
+                             billed_unknown=True, attempts=[Attempt(502, "server error (HTTP 502)", 2.0, True),
+                                                            Attempt(502, "server error (HTTP 502)", 0.0, True)])
+    raise ValueError(f"mock: unknown __provider_error__ kind {kind!r}")
 
 
 def _matches(pattern: dict[str, Any], item: dict[str, Any]) -> bool:

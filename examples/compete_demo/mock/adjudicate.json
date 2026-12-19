@@ -1,0 +1,62 @@
+{
+ "list_key": "verdicts",
+ "label_key": "test_label",
+ "default": {
+  "verdict": "accepted",
+  "confidence": "high",
+  "reasoning": "established by the specification",
+  "spec_reference": "Two intervals overlap if they share at least one point",
+  "question_for_user": "",
+  "answer_options": []
+ },
+ "rules": [
+  {
+   "match": {
+    "args": [
+     [
+      [
+       1,
+       2
+      ],
+      [
+       3,
+       4
+      ]
+     ]
+    ],
+    "oracle": {
+     "kind": "exact",
+     "value": [
+      [
+       1,
+       4
+      ]
+     ]
+    }
+   },
+   "reply": {
+    "verdict": "rejected",
+    "confidence": "high",
+    "reasoning": "[1,2] and [3,4] share no point, so they do not overlap and must not be merged",
+    "spec_reference": "Two intervals overlap if they share at least one point",
+    "question_for_user": "",
+    "answer_options": []
+   }
+  },
+  {
+   "match": {
+    "oracle": {
+     "kind": "property"
+    }
+   },
+   "reply": {
+    "verdict": "accepted",
+    "confidence": "high",
+    "reasoning": "the spec forbids modifying the input",
+    "spec_reference": "The function must not modify its input list or the intervals inside it.",
+    "question_for_user": "",
+    "answer_options": []
+   }
+  }
+ ]
+}

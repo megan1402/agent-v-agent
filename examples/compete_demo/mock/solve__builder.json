@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code_file": "builder_r0.py",
+  "approach": "sort, then extend the last merged interval",
+  "assumptions": [],
+  "complexity_time": "O(n log n)",
+  "complexity_space": "O(n)"
+ }
+}

@@ -26,7 +26,8 @@ def build_providers(cfg: AppConfig, roles: list[str], mock_dir: Optional[Path] =
 
             prov = cfg.providers[name]
             providers[name] = OpenAICompatProvider(name, prov.base_url, secret(prov.key_env) or "",
-                                                   defaults=prov.capabilities)
+                                                   defaults=prov.capabilities, max_retries=prov.max_retries,
+                                                   max_retry_wait_s=prov.max_retry_wait_s)
         else:
             raise ConfigError(f"provider '{name}' is not configured")
     return providers

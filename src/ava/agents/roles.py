@@ -20,6 +20,11 @@ ROLES: dict[str, str] = {
     "to misread. Look for the input that breaks a plausible implementation.",
     "optimizer": COMMON + "\n\nYour priorities (Optimizer): algorithmic efficiency and the performance "
     "requirements, without sacrificing correctness; inputs that expose quadratic or worse behaviour.",
+    # competitions: every competitor gets this same text, so agents differ only by their model
+    "competitor": COMMON + "\n\nYou compete with the other agents: the implementation that passes the most "
+    "validated tests wins. You own your implementation and only you can change it. Write correct, robust code "
+    "that follows the specification literally, and when you attack, look for inputs where the others' code "
+    "violates the specification.",
     "adjudicator": "You are a strict, impartial test adjudicator. You decide whether a proposed test's "
     "expected result is established by the written specification. You do not know who wrote the test or "
     "how any implementation behaves. Quote the clause you rely on. If the specification does not settle "

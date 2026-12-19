@@ -121,10 +121,12 @@ def failure_sections(state: RunState) -> tuple[list[str], list[str], list[str]]:
 def cost_lines(state: RunState) -> list[str]:
     b = state.budget
     lines = [f"cost: estimated/reserved ${b.total_reserved_usd:.4f} | usage-reported ${b.usage_reported_usd:.4f} "
-             f"(token counts x price table; the real bill may differ) | budget ${b.max_cost_usd:.2f}",
+             f"(model cost: token counts x price table) | estimated bill ${b.billed_usd:.4f} (free-tier calls $0; "
+             f"the real bill may differ) | budget ${b.max_cost_usd:.2f}",
              f"tokens: in {b.tokens_in} / out {b.tokens_out}"]
     for title, table in (("per stage", b.per_stage), ("per agent", b.per_agent)):
-        parts = [f"{k}: ${v.usage_reported_usd:.4f} (reserved ${v.reserved_usd:.4f}), {v.tokens_in}+{v.tokens_out} tok, "
+        parts = [f"{k}: ${v.usage_reported_usd:.4f} (billed ${v.billed_usd:.4f}, reserved ${v.reserved_usd:.4f}), "
+                 f"{v.tokens_in}+{v.tokens_out} tok, "
                  f"{v.calls} calls, {v.latency_ms / 1000:.1f}s" for k, v in sorted(table.items())]
         lines.append(f"{title}: " + ("; ".join(parts) if parts else "none"))
     return lines
@@ -177,6 +179,9 @@ def markdown(state: RunState) -> str:
            "", f"**Verdict:** {verdict_line(state)}", ""]
     if state.mode.get("workflow") == "hunt":
         out += markdown_section(state, classify(state))
+    if state.mode.get("workflow") == "compete":
+        from ava.compete import history_markdown  # local: compete imports the stage chain
+        out += history_markdown(state) + [""]
     out += ["## Evaluation matrix", ""]
     suite_ids = state.suite.test_ids if state.suite else []
     out.append("| test | trust | status | oracle | input | " + " | ".join(cids) + " |")

@@ -1,0 +1,10 @@
+{
+ "response": {
+  "function_name": "parse_duration",
+  "signature": "def parse_duration(s: str) -> int",
+  "title": "Parse a compact duration string",
+  "input_requirements": "s is a str.",
+  "output_requirements": "The total number of seconds, as an int.",
+  "assumptions": ["the duration is passed as a single str argument named s"]
+ }
+}

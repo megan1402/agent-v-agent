@@ -1,0 +1,30 @@
+{
+ "response": {
+  "tests": [
+   {
+    "args_json": "[[[1, 2]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[1, 2]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "single interval",
+    "spec_reference": "Two intervals overlap if they share at least one point"
+   },
+   {
+    "args_json": "[[[0, 0]]]",
+    "kwargs_json": "{}",
+    "oracle_kind": "exact",
+    "expected_json": "[[0, 0]]",
+    "exception": "",
+    "property_name": "",
+    "property_param": "",
+    "target": "",
+    "rationale": "a point interval",
+    "spec_reference": "Two intervals overlap if they share at least one point"
+   }
+  ]
+ }
+}

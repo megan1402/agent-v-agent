@@ -1,0 +1,106 @@
+{
+ "by_iteration": {
+  "1": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 3], [2, 6]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "property",
+      "expected_json": "",
+      "exception": "",
+      "property_name": "no_mutation",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "A appends the caller's inner list and then extends it",
+      "spec_reference": "The function must not modify its input list or the intervals inside it."
+     },
+     {
+      "args_json": "[[[1, 5], [1, 2]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 5]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "B keys intervals by start, so the second one overwrites the first",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     },
+     {
+      "args_json": "[[[1, 2], [3, 4]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 4]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "integers 2 and 3 are adjacent, so the intervals should merge",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     },
+     {
+      "args_json": "[[[3, 1]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 3]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "reversed interval",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     }
+    ]
+   }
+  },
+  "2": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 2], [3, 4]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 2], [3, 4]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "B now merges intervals that are one apart; [1,2] and [3,4] share no point",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     },
+     {
+      "args_json": "[[[1, 3], [2, 6]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "property",
+      "expected_json": "",
+      "exception": "",
+      "property_name": "no_mutation",
+      "property_param": "",
+      "target": "Candidate A",
+      "rationale": "A still mutates its input",
+      "spec_reference": "The function must not modify its input list or the intervals inside it."
+     }
+    ]
+   }
+  },
+  "3": {
+   "response": {
+    "tests": [
+     {
+      "args_json": "[[[1, 5], [1, 5]]]",
+      "kwargs_json": "{}",
+      "oracle_kind": "exact",
+      "expected_json": "[[1, 5]]",
+      "exception": "",
+      "property_name": "",
+      "property_param": "",
+      "target": "Candidate B",
+      "rationale": "identical intervals",
+      "spec_reference": "Two intervals overlap if they share at least one point"
+     }
+    ]
+   }
+  }
+ }
+}

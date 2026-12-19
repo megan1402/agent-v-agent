@@ -13,6 +13,21 @@ max_cost_usd = 2.00
 max_total_tokens = 1_500_000
 max_repair_iterations = 3
 
+[competition]            # ava compete: iterative attack <-> revise rounds (PLAN.md section 3)
+max_rounds = 3             # attack rounds (a revision phase between consecutive rounds)
+patience = 2               # stop after this many rounds without improvement of the best verified score
+regression_policy = "reject"   # "reject": a revision that breaks a test its previous version passed is not adopted
+agent_share = 0.7          # fraction of max_cost_usd split equally among competitors (rest: adjudication)
+
+# Per-stage limits, identical for every competitor; unset = the agent's own max_tokens / inference.
+# effort is sent only to providers with capabilities.supports_effort (DeepSeek: none/low/high/max).
+# The first real run spent ~87% of attack output on reasoning (8,064 of 9,244 tokens for 10 tests) and two attack
+# calls hit 12,000 tokens with no answer, so attacks ask for fewer tests at low effort instead of more tokens.
+[competition.attack]
+max_tokens = 12000
+effort = "low"
+max_tests = 5
+
 [execution]
 timeout_ms = 2000          # per test, unless the task sets performance.max_ms_per_call
 mem_mb = 192               # per child process (container gets 256m)
@@ -26,15 +41,20 @@ recursion_limit = 3000
 #   "prompt"       -> schema in the prompt only
 # Built-in providers (no table needed): "anthropic" (ANTHROPIC_API_KEY) and "mock".
 
+# max_retries / max_retry_wait_s (defaults 4 / 60): rate limits (429), overload and server errors are retried,
+# waiting what the provider asks (Retry-After or "try again in 16s"), else 2, 4, 8, 16s; never longer than the limit.
+
 [providers.deepseek]
 base_url = "https://api.deepseek.com"
 key_env = "DEEPSEEK_API_KEY"
-capabilities = { structured_output = "json_object" }
+capabilities = { structured_output = "json_object", supports_effort = true }   # reasoning_effort none/low/high/max
 
 [providers.gemini]
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai/"
 key_env = "GEMINI_API_KEY"
-capabilities = { structured_output = "prompt" }   # json_object is not documented for this endpoint
+# supports_effort: Gemini 3 accepts reasoning_effort low/medium/high (its own levels; default medium).
+# free_tier is NOT set: the key's project tier has not been verified.
+capabilities = { structured_output = "prompt", supports_effort = true }   # json_object is not documented for this endpoint
 
 [providers.groq]
 base_url = "https://api.groq.com/openai/v1"
@@ -90,8 +110,9 @@ input_per_mtok = 1.32
 output_per_mtok = 3.96
 
 [prices."gemini-3.8-flash"]
-input_per_mtok = 1.50
-output_per_mtok = 7.50
+# Current price, valid through 2026-12-31. From 2027-01-01 it is 1.50 / 7.50: restore then.
+input_per_mtok = 0.75
+output_per_mtok = 3.75
 
 [prices."openai/gpt-oss-120b"]
 input_per_mtok = 0.15

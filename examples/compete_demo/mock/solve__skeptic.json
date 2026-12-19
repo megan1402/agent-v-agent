@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code_file": "skeptic_r0.py",
+  "approach": "sort by start and merge in place",
+  "assumptions": [],
+  "complexity_time": "O(n log n)",
+  "complexity_space": "O(n)"
+ }
+}

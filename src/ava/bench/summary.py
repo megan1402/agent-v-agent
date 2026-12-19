@@ -45,6 +45,11 @@ def write(bench_dir: Path, db: Path, meta: dict[str, Any]) -> Path:
              f"- **Dataset:** {meta['dataset']} (EvalPlus HumanEval+ Mini v0.1.10, Apache-2.0)",
              f"- **Tasks ({len(meta['tasks'])}):** {', '.join(meta['tasks'])}",
              f"- **Repeats:** {meta['repeats']} per configuration; runner: {meta['runner']}",
+             f"- **Spent (usage-reported):** ${meta.get('spent_usd', 0):.4f}"
+             + (f" of a hard limit of ${meta['max_total_usd']:.2f}" if meta.get("max_total_usd") else ""),
+             *([f"- **Stopped early:** {meta['skipped_runs']} run(s) not started because the total limit was "
+                "reached; configurations may cover different tasks, so compare with care."]
+               if meta.get("skipped_runs") else []),
              "- **Models:** " + (", ".join(f"{r} = {m}" for r, m in meta.get("models", {}).items()) or "n/a"),
              "- Values: mean over runs with a bootstrap 95% CI (2000 resamples) in brackets.", ""]
     header = "| metric | " + " | ".join(f"{c} ({CONFIGS[c].description})" for c in configs) + " |"

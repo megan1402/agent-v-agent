@@ -91,6 +91,7 @@ class WorkflowStages(RunStages):
             elif t.is_probe:
                 t.status = TestStatus.UNRESOLVED
                 t.flags.append("probe ignored (baseline workflow)")
+                t.unresolved_reason = "probe ignored: the baseline workflow has no probe investigation"
             else:
                 A.apply(t, A._det("accepted", "self-accepted: baseline workflow has no adjudicator", st.spec),
                         Trust.SELF_ACCEPTED)

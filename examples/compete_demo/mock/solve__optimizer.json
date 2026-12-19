@@ -1,0 +1,9 @@
+{
+ "response": {
+  "code_file": "optimizer_r0.py",
+  "approach": "index ends by start, then one pass",
+  "assumptions": [],
+  "complexity_time": "O(n log n)",
+  "complexity_space": "O(n)"
+ }
+}

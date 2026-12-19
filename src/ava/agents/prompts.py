@@ -7,7 +7,7 @@ Arbitrary JSON values (arguments, expected outputs) travel as JSON *strings* (``
 from __future__ import annotations
 
 import json
-from typing import Any, Literal
+from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -250,21 +250,30 @@ def solve_prompt(spec: TaskSpec) -> str:
             "plus your approach, the assumptions you made where the spec is silent, and time/space complexity.")
 
 
-def blackbox_prompt(spec: TaskSpec) -> str:
-    return (f"{render_spec(spec)}\n\nWrite 8-20 black-box tests for `{spec.function_name}` from the specification "
+def blackbox_prompt(spec: TaskSpec, max_tests: Optional[int] = None) -> str:
+    how_many = f"up to {max_tests}" if max_tests else "8-20"
+    return (f"{render_spec(spec)}\n\nWrite {how_many} black-box tests for `{spec.function_name}` from the specification "
             "alone. Cover: normal cases, boundaries, empty input, duplicates, unusual-but-valid inputs, inputs "
             "the spec says are invalid (only with the behaviour the spec states), and performance if a "
             f"performance requirement is stated. Set target to \"\".\n\n{TEST_FORMAT}")
 
 
-def attack_prompt(spec: TaskSpec, others: list[tuple[str, str]], verify: bool = False, hunt: bool = False) -> str:
+ATTACK_FOCUS = ("Spend your effort on finding inputs, not on explaining them: read the code for the requirement it "
+                "most likely gets wrong, pick the inputs that break it, and stop. You do not need to trace every "
+                "line or cover every clause. Keep each rationale to one sentence. ")
+
+
+def attack_prompt(spec: TaskSpec, others: list[tuple[str, str]], verify: bool = False, hunt: bool = False,
+                  max_tests: int = 10, focused: bool = False) -> str:
+    """``focused`` (competitions): ask for fewer, cheaper-to-find tests instead of exhaustive tracing."""
     shown = "\n\n".join(f"## {label}\n```python\n{code}\n```" for label, code in others)
     what = ("the developer's implementation under review (the full module)" if hunt else
             "the CURRENT BEST implementation" if verify else "other agents' implementations")
-    return (f"{render_spec(spec)}\n\nBelow is {what}. Write up to 10 targeted tests that expose bugs in them, "
+    return (f"{render_spec(spec)}\n\nBelow is {what}. Write up to {max_tests} targeted tests that expose bugs in them, "
             "i.e. inputs where they violate the specification. Set target to the label (e.g. \"Candidate A\"). "
             "Each test needs a rationale and a spec_reference quote. If you suspect a problem but cannot derive "
-            f"the exact expected result from the spec, use a probe.\n\n{shown}\n\n{TEST_FORMAT}")
+            "the exact expected result from the spec, use a probe. " + (ATTACK_FOCUS if focused else "")
+            + f"\n\n{shown}\n\n{TEST_FORMAT}")
 
 
 def repair_own_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any]], reason: str) -> str:
@@ -272,6 +281,22 @@ def repair_own_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any]],
             f"Accepted tests it currently fails (may be empty):\n{json.dumps(failures, indent=1)}\n\n"
             "If a change is needed, return the full corrected module in `code` with changed=true; otherwise "
             "changed=false and code=\"\". Only change behaviour the specification requires.")
+
+
+def revise_prompt(spec: TaskSpec, code: str, failures: list[dict[str, Any]], regressions: list[dict[str, Any]],
+                  round_: int) -> str:
+    """Competition revision: the owner's own code + the VERIFIED failures against it (validated tests, executed in
+    the sandbox). Never: other agents' code, who wrote the tests, or their rationale."""
+    reg = ""
+    if regressions:
+        reg = ("\n\nYour previous revision was NOT adopted because it broke tests your current implementation "
+               f"passes (keep these passing):\n{json.dumps(regressions, indent=1)}")
+    return (f"{render_spec(spec)}\n\nCompetition round {round_}. Your current implementation:\n```python\n{code}\n```"
+            f"\n\nVerified failures against it (each test was validated against the specification and executed "
+            f"in a sandbox):\n{json.dumps(failures, indent=1)}{reg}\n\nRevise your implementation so these tests "
+            "pass without breaking anything the specification requires. Return the full module in `code` with "
+            "changed=true, or changed=false and code=\"\" if you are certain no change is needed. Explain what you "
+            "changed; list the test labels you fixed in addressed_failures.")
 
 
 def synth_prompt(spec: TaskSpec, candidates: list[tuple[str, str]], failures: list[dict[str, Any]],

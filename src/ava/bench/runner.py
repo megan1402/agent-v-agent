@@ -82,7 +82,8 @@ async def run_one(base: AppConfig, conf: BenchConfig, task: heldout.HiddenTask, 
            "best_candidate": state.best_candidate_id, "pass_all": score.pass_all, "pass_rate": score.pass_rate,
            "hidden_total": score.hidden_total, "usable_hidden": score.usable_hidden, "failures": score.failures,
            "labels": [vars(x) for x in labels], "latency_s": latency,
-           "tokens": state.budget.tokens_in + state.budget.tokens_out}
+           "tokens": state.budget.tokens_in + state.budget.tokens_out,
+           "cost_usd": state.budget.usage_reported_usd}
     (store.root / "heldout.json").write_text(json.dumps(out, indent=1))
     return out
 
@@ -99,10 +100,19 @@ def _runner_factory(unsafe: bool) -> Any:
     return get
 
 
+def may_start(spent_usd: float, run_cap_usd: float, max_total_usd: Optional[float]) -> bool:
+    """Hard total limit: a run starts only if, even at its own cap, the benchmark stays within the total.
+    Runs are sequential and each run's spend (settled + outstanding reservations) never exceeds its cap, so
+    the total cannot exceed ``max_total_usd`` (in price-table terms; the real bill may differ slightly)."""
+    return max_total_usd is None or spent_usd + run_cap_usd <= max_total_usd + 1e-9
+
+
 async def bench_async(configs: list[BenchConfig], tasks: list[heldout.HiddenTask], base: AppConfig, mock: bool,
-                      unsafe: bool, repeats: int, bench_dir: Path, console: Console) -> Path:
+                      unsafe: bool, repeats: int, bench_dir: Path, console: Console,
+                      max_total_usd: Optional[float] = None) -> Path:
     get_runner = _runner_factory(unsafe)
     c4_tokens: list[int] = []
+    spent, skipped = 0.0, 0
     for conf in configs:
         target = None
         if conf.budget_controlled and conf.name != "C4":
@@ -112,39 +122,68 @@ async def bench_async(configs: list[BenchConfig], tasks: list[heldout.HiddenTask
         for rep in range(1, repeats + 1):
             rep_dir = bench_dir / "runs" / conf.name / f"rep{rep}"
             for task in tasks:
+                if not may_start(spent, base.max_cost_usd, max_total_usd):
+                    skipped += 1
+                    continue
                 r = await run_one(base, conf, task, rep_dir, mock, get_runner, target)
+                spent += r["cost_usd"]
                 if conf.name == "C4":
                     c4_tokens.append(r["tokens"])
                 console.print(f"{conf.name} rep{rep} {task.task_id}: {r['final_state']} best={r['best_candidate']} "
                               f"held-out {r['pass_rate']:.2f} {'PASS' if r['pass_all'] else 'fail'} "
-                              f"tokens={r['tokens']}")
+                              f"tokens={r['tokens']} cost=${r['cost_usd']:.4f} (total ${spent:.4f})")
     db = build(bench_dir)
     meta = {"timestamp": bench_dir.name, "mock": mock, "dataset": heldout.DATASET_FILE, "repeats": repeats,
             "tasks": [t.task_id for t in tasks], "runner": "unsafe-local" if unsafe else "docker",
+            "spent_usd": spent, "max_total_usd": max_total_usd, "skipped_runs": skipped,
             "models": {r: f"{base.role(r).provider}:{base.role(r).model}"
                        for r in sorted({a for c in configs for a in c.agents}) + ["adjudicator", "synthesizer"]}}
+    if skipped:
+        console.print(f"[yellow]{skipped} run(s) not started: the total limit ${max_total_usd:.2f} was reached[/]")
+    console.print(f"total spent (usage-reported): ${spent:.4f}")
     return write_summary(bench_dir, db, meta)
 
 
 def bench_main(config: str, n_tasks: int, mock: bool, unsafe_local: bool, repeats: int,
-               dataset: Optional[Path], console: Console, confirm_spend: bool = False) -> int:
+               dataset: Optional[Path], console: Console, confirm_spend: bool = False,
+               run_cap_usd: Optional[float] = None, max_total_usd: Optional[float] = None) -> int:
+    if max_total_usd is not None and max_total_usd <= 0:
+        console.print("[bold red]error:[/] --max-total must be > 0")
+        return 2
     try:
         configs = parse(config)
         tasks = heldout.select(heldout.load(dataset), n_tasks)
         base = load_config()
+        if run_cap_usd is not None:
+            if run_cap_usd <= 0:
+                raise ConfigError("--budget must be > 0")
+            base.max_cost_usd = run_cap_usd
+        if max_total_usd is not None and base.max_cost_usd > max_total_usd:
+            raise ConfigError(f"the per-run cap ${base.max_cost_usd:.2f} is above --max-total "
+                              f"${max_total_usd:.2f}: not even one run could start")
         if mock:
             apply_mock(base)
-        else:
+        need = max(base.role(a).max_tokens * base.prices[base.role(a).model].output_per_mtok / 1e6
+                   for a in {a for c in configs for a in c.agents} | {"adjudicator", "synthesizer"}
+                   if base.role(a).model in base.prices)
+        if base.max_cost_usd < need:
+            raise ConfigError(f"the per-run cap ${base.max_cost_usd:.2f} is below the most one call can cost "
+                              f"(${need:.2f} at its max_tokens), so no run could do anything; raise --budget")
+        if not mock:
             roles = sorted({a for c in configs for a in c.agents} | {"adjudicator", "synthesizer"})
             for a in roles:
                 if a in base.agents:
                     base.agents[a].enabled = True
             validate_for_real_run(base, roles)
             runs = len(configs) * repeats * len(tasks)
+            worst = runs * base.max_cost_usd if max_total_usd is None else min(runs * base.max_cost_usd,
+                                                                                 max_total_usd)
             if not confirm_spend:
                 console.print(f"[bold red]refusing to spend real money without --confirm-spend[/]: {runs} runs, "
-                              f"each capped at ${base.max_cost_usd:.2f} (worst case ${runs * base.max_cost_usd:.2f}).")
+                              f"each capped at ${base.max_cost_usd:.2f}; at most ${worst:.2f} in total"
+                              + ("" if max_total_usd is not None else " (set a hard total with --max-total)") + ".")
                 return 2
+            console.print(f"real API: {runs} runs, at most ${worst:.2f} in total")
     except (ValueError, ConfigError, heldout.DatasetMissing) as e:
         console.print(f"[bold red]error:[/] {e}")
         return 2
@@ -160,7 +199,8 @@ def bench_main(config: str, n_tasks: int, mock: bool, unsafe_local: bool, repeat
     bench_dir = results_root() / datetime.now().strftime("%Y%m%d-%H%M%S")
     bench_dir.mkdir(parents=True, exist_ok=True)
     try:
-        out = asyncio.run(bench_async(configs, tasks, base, mock, unsafe_local, repeats, bench_dir, console))
+        out = asyncio.run(bench_async(configs, tasks, base, mock, unsafe_local, repeats, bench_dir, console,
+                                      max_total_usd))
     except ConfigError as e:
         console.print(f"[bold red]error:[/] {e}")
         return 2

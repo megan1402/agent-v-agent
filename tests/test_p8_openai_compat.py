@@ -99,10 +99,19 @@ def test_provider_defaults_then_role_overrides() -> None:
 
 
 def test_parses_text_usage_and_stop_reason() -> None:
-    t = FakeTransport(ok('  {"a": 1}\n', {"prompt_tokens": 123, "completion_tokens": 45}, finish="length"))
+    t = FakeTransport(ok('  {"a": 1}\n', {"prompt_tokens": 123, "completion_tokens": 45}))
     resp = asyncio.run(provider(t).complete(req()))
     assert resp.text == '{"a": 1}' and resp.tokens_in == 123 and resp.tokens_out == 45
-    assert resp.stop_reason == "max_tokens"
+    assert resp.stop_reason == "end_turn" and not resp.usage_note
+
+
+def test_a_reply_cut_off_by_the_limit_is_charged_the_whole_limit() -> None:
+    # finish_reason "length" means the output limit (500) was spent; reporting 45 means 455 went unreported
+    # (real case: Gemini's hidden thinking tokens). Charging only 45 would under-count the bill.
+    t = FakeTransport(ok('  {"a": 1}\n', {"prompt_tokens": 123, "completion_tokens": 45}, finish="length"))
+    resp = asyncio.run(provider(t).complete(req(max_tokens=500)))
+    assert resp.stop_reason == "max_tokens" and resp.tokens_in == 123 and resp.tokens_out == 500
+    assert resp.reasoning_tokens == 455 and "charged the full limit" in resp.usage_note
 
 
 def test_content_filter_becomes_refusal() -> None:
@@ -122,16 +131,84 @@ def test_retries_rate_limits_and_server_errors_then_succeeds() -> None:
 
 
 def test_gives_up_after_retries() -> None:
+    # A 429 is rejected before processing, so it is not billed (billed_unknown False); every attempt is recorded.
     t = FakeTransport(*[(429, b"no")] * 3)
     with pytest.raises(ProviderError, match="rate limited") as e:
-        asyncio.run(provider(t).complete(req()))
-    assert e.value.billed_unknown and len(t.calls) == 3
+        asyncio.run(provider(t, max_retries=2).complete(req()))
+    assert not e.value.billed_unknown and len(t.calls) == 3
+    assert [a.status for a in e.value.attempts] == [429, 429, 429] and "gave up after 3" in str(e.value)
+
+
+def test_server_errors_that_may_have_been_processed_are_billed_unknown() -> None:
+    t = FakeTransport(*[(502, b"bad gateway")] * 2)
+    with pytest.raises(ProviderError) as e:
+        asyncio.run(provider(t, max_retries=1).complete(req()))
+    assert e.value.billed_unknown and all(a.billed_unknown for a in e.value.attempts)
 
 
 def test_connection_errors_are_retried_then_reported() -> None:
     t = FakeTransport(*[(0, OSError("network down"))] * 3)
-    with pytest.raises(ProviderError, match="connection error"):
-        asyncio.run(provider(t).complete(req()))
+    with pytest.raises(ProviderError, match="connection error") as e:
+        asyncio.run(provider(t, max_retries=2).complete(req()))
+    assert e.value.billed_unknown and len(e.value.attempts) == 3 and len(t.calls) == 3
+
+
+# --------------------------------------------------------------------------- rate limits (smoke run 20261218-180523)
+
+GROQ_429 = (b'{"error":{"message":"Rate limit reached for model `openai/gpt-oss-120b` in organization `org_x` '
+            b'service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 5267, Requested 4874. Please '
+            b'try again in 16.0575s. Need more tokens?","type":"tokens","code":"rate_limit_exceeded"}}')
+
+
+@pytest.mark.parametrize("headers,body,want", [
+    ({}, GROQ_429, 16.0575), ({}, b"Please try again in 1m2.5s.", 62.5), ({}, b"try again in 350ms", 0.35),
+    ({"retry-after": "7"}, b"", 7.0), ({}, b"slow down", None)])
+def test_wait_hint_is_read_from_header_or_message(headers, body, want) -> None:
+    from ava.providers.openai_compat import wait_hint_s
+
+    got = wait_hint_s(headers, body)
+    assert got == (pytest.approx(want) if want is not None else None)
+
+
+def test_rate_limited_call_waits_as_asked_then_succeeds() -> None:
+    # The real failure: Groq answered 429 "try again in 16.0575s" and the old code retried after 1s and 2s.
+    waits: list[float] = []
+
+    async def sleep(s: float) -> None:
+        waits.append(s)
+
+    t = FakeTransport((429, GROQ_429), (429, GROQ_429), ok("{}"))
+    resp = asyncio.run(provider(t, sleep=sleep).complete(req()))
+    assert resp.text == "{}" and len(t.calls) == 3
+    assert waits == [pytest.approx(16.5575), pytest.approx(16.5575)]
+    assert [a.status for a in resp.retried] == [429, 429] and not any(a.billed_unknown for a in resp.retried)
+
+
+def test_backoff_without_a_hint_is_exponential_and_bounded() -> None:
+    waits: list[float] = []
+
+    async def sleep(s: float) -> None:
+        waits.append(s)
+
+    t = FakeTransport(*[(503, b"busy")] * 5)
+    prov = OpenAICompatProvider("x", "https://api.example.test", "k", transport=t, retry_wait_s=2.0,
+                                max_retries=4, max_retry_wait_s=10.0, sleep=sleep)
+    with pytest.raises(ProviderError, match="gave up after 5"):
+        asyncio.run(prov.complete(req()))
+    assert waits == [2.0, 4.0, 8.0, 10.0] and len(t.calls) == 5
+
+
+def test_a_requested_wait_beyond_the_limit_ends_the_call_at_once() -> None:
+    t = FakeTransport((429, b"Please try again in 5m0s."), ok("{}"))
+    with pytest.raises(ProviderError, match="asked to wait 300s") as e:
+        asyncio.run(provider(t, max_retry_wait_s=60.0).complete(req()))
+    assert len(t.calls) == 1 and len(e.value.attempts) == 1
+
+
+def test_reasoning_tokens_are_read_from_usage() -> None:
+    usage = {"prompt_tokens": 10, "completion_tokens": 900, "completion_tokens_details": {"reasoning_tokens": 800}}
+    resp = asyncio.run(provider(FakeTransport(ok("{}", usage))).complete(req()))
+    assert resp.tokens_out == 900 and resp.reasoning_tokens == 800
 
 
 @pytest.mark.parametrize("status,match", [(401, "authentication failed"), (404, "not found"),

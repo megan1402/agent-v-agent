@@ -54,8 +54,8 @@ def _parsed_signature(spec: TaskSpec) -> ast.FunctionDef:
     return fn
 
 
-def arity_ok(spec: TaskSpec, args: list[Any], kwargs: dict[str, Any]) -> bool:
-    """Can ``args``/``kwargs`` bind to the declared signature?"""
+def _bind(spec: TaskSpec, args: list[Any], kwargs: dict[str, Any]) -> Optional[inspect.BoundArguments]:
+    """Bind ``args``/``kwargs`` to the declared signature (annotations and defaults ignored); None if they don't."""
     fn = copy.deepcopy(_parsed_signature(spec))
     fn.returns = None
     a = fn.args
@@ -68,10 +68,33 @@ def arity_ok(spec: TaskSpec, args: list[Any], kwargs: dict[str, Any]) -> bool:
     ns: dict[str, Any] = {}
     exec(compile(ast.fix_missing_locations(ast.Module(body=[fn], type_ignores=[])), "<sig>", "exec"), ns)  # noqa: S102
     try:
-        inspect.signature(ns[fn.name]).bind(*args, **kwargs)
-        return True
+        return inspect.signature(ns[fn.name]).bind(*args, **kwargs)
     except TypeError:
-        return False
+        return None
+
+
+def arity_ok(spec: TaskSpec, args: list[Any], kwargs: dict[str, Any]) -> bool:
+    """Can ``args``/``kwargs`` bind to the declared signature?"""
+    return _bind(spec, args, kwargs) is not None
+
+
+def param_type_mismatch(spec: TaskSpec, args: list[Any], kwargs: dict[str, Any]) -> Optional[str]:
+    """The first parameter whose value does not fit its annotation (``*args``/``**kwargs``: every value), or
+    None. Only meaningful for specs with ``enforce_param_types``."""
+    bound = _bind(spec, args, kwargs)
+    if bound is None:
+        return None
+    a = _parsed_signature(spec).args
+    anns = {p.arg: p.annotation for p in [*a.posonlyargs, *a.args, *a.kwonlyargs]}
+    star = {p.arg: p.annotation for p in (a.vararg, a.kwarg) if p is not None}
+    for name, value in bound.arguments.items():
+        if name in star:
+            values = value.values() if isinstance(value, dict) else value
+            if not all(fits_type(v, star[name]) for v in values):
+                return name
+        elif not fits_type(value, anns.get(name)):
+            return name
+    return None
 
 
 def fits_type(value: Any, ann: Optional[ast.expr]) -> bool:
@@ -147,6 +170,11 @@ def deterministic(test: TestCase, spec: TaskSpec) -> Optional[Adjudication]:
         return _det("rejected", f"malformed input value: {e}", spec)
     if not arity_ok(spec, args, kwargs):
         return _det("rejected", "malformed test: arguments do not match the signature", spec, spec.signature)
+    if spec.enforce_param_types:
+        bad = param_type_mismatch(spec, args, kwargs)
+        if bad is not None:
+            return _det("rejected", f"input outside spec: {bad} does not fit its declared type", spec,
+                        spec.signature)
     if spec.input_validator:
         try:
             valid = load_trusted_function(spec.input_validator, "validator")({"args": args, "kwargs": kwargs})
@@ -204,9 +232,12 @@ def _adj_from(v: Any, model: str, spec: TaskSpec, layer: str = "llm") -> Adjudic
 
 
 async def llm_adjudicate(llm: LLM, spec: TaskSpec, tests: list[TestCase], batch_size: int,
-                         seed: str, grounded: bool = False) -> dict[str, Adjudication]:
+                         seed: str, grounded: bool = False,
+                         missing: Optional[dict[str, str]] = None) -> dict[str, Adjudication]:
     """Shuffled, batched adjudication. Tests without a verdict get 'unresolved' handling by the caller.
-    ``grounded``: also ask how each expected result follows from the spec (explicit / derived / inferred)."""
+    ``grounded``: also ask how each expected result follows from the spec (explicit / derived / inferred).
+    ``missing`` receives, for every test that got no verdict, why: the call failed (and how), or the reply left
+    the test out."""
     order = list(tests)
     random.Random(seed).shuffle(order)
     model = llm.cfg.adjudicator.model
@@ -215,16 +246,22 @@ async def llm_adjudicate(llm: LLM, spec: TaskSpec, tests: list[TestCase], batch_
         batch = order[start:start + batch_size]
         labels = {f"T{i + 1}": t for i, t in enumerate(batch)}
         items = [_item(lbl, t) for lbl, t in labels.items()]
-        res, _ = await llm.call("adjudicator", "adjudicate", system_prompt("adjudicator"),
+        res, call_usage = await llm.call("adjudicator", "adjudicate", system_prompt("adjudicator"),
                                 P.adjudicate_prompt(spec, items, grounded),
                                 P.GroundedAdjudicateOut if grounded else P.AdjudicateOut,
                                 meta={"spec_version": spec.version, "items": items})
         if res is None:
+            for t in batch:
+                if missing is not None:
+                    missing[t.id] = f"adjudication call failed: {call_usage.failure or 'no valid reply'}"
             continue
         for v in res.verdicts:
             t = labels.get(v.test_label)
             if t is not None and t.id not in out:
                 out[t.id] = _adj_from(v, model, spec)
+        for t in batch:
+            if t.id not in out and missing is not None:
+                missing[t.id] = "the adjudicator's reply left this test out"
     return out
 
 

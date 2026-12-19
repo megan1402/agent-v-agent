@@ -85,3 +85,33 @@ def find_tests(state: RunState, **attrs: Any) -> list[Any]:
         if all((t.input.args if k == "args" else getattr(t, k)) == v for k, v in attrs.items()):
             out.append(t)
     return out
+
+
+def start_build(request: str, runs_dir: Path, fixtures: Path, interactive: bool = False,
+                cfg: Optional[AppConfig] = None, agents: tuple[str, ...] = ("builder", "skeptic"),
+                **interface: Any) -> tuple[Orchestrator, MockProvider]:
+    from ava.build import new_build_state
+
+    cfg = cfg or mock_config()
+    store = RunStore.create(runs_dir, "build")
+    state = new_build_state(store.run_id, request, cfg, list(agents),
+                            {"mock": True, "unsafe_local": True, "non_interactive": not interactive}, fixtures,
+                            **interface)
+    provider = MockProvider(fixtures)
+    return Orchestrator(state, store, cfg, {"mock": provider}, _runner, interactive=interactive), provider
+
+
+def start_compete(task_dir: Path, runs_dir: Path, cfg: Optional[AppConfig] = None,
+                  agents: tuple[str, ...] = ("builder", "skeptic", "optimizer"),
+                  same_model: Optional[str] = None) -> tuple[Orchestrator, MockProvider]:
+    from ava.compete import new_compete_state
+
+    cfg = cfg or mock_config()
+    for a in agents:
+        cfg.agents[a].enabled = True
+    spec = load_task(task_dir)
+    store = RunStore.create(runs_dir, spec.task_id)
+    state = new_compete_state(store.run_id, spec, task_dir, cfg, list(agents),
+                              {"mock": True, "unsafe_local": True}, same_model=same_model)
+    provider = MockProvider(task_dir / "mock")
+    return Orchestrator(state, store, cfg, {"mock": provider}, _runner, interactive=False), provider
