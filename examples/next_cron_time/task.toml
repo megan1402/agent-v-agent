@@ -1,4 +1,4 @@
-# Real-model competition task (PLAN.md Phase 1 follow-up). No mock fixtures on purpose: the competitors write the
+# Real-model competition task. No mock fixtures on purpose: the competitors write the
 # code, attacks and revisions. The reference implementation and hidden tests are in hidden/ and are NEVER shown to
 # any agent; hidden/make_hidden.py validates them against an independent brute-force oracle.
 task_id = "next_cron_time"

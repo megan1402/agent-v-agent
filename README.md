@@ -83,7 +83,7 @@ repair ≤ 3 times) keeps or rejects each change. A change that regresses is nev
 The result is **evidence, not proof**: the report says "passes N/M available mandatory tests" and lists
 every failing, disputed, unresolved and rejected test with its reason. It never says "correct".
 
-Status per feature: [PROGRESS.md](PROGRESS.md). Design decisions to review: [DECISIONS.md](DECISIONS.md).
+Design decisions: [DECISIONS.md](DECISIONS.md).
 Threat model: [SECURITY.md](SECURITY.md).
 
 ## Setup
@@ -149,7 +149,7 @@ response of every LLM call), `results.jsonl`, captured stdout/stderr and `report
 
 ## Competition (ava compete)
 
-`./ava compete <task>` is the iterative adversarial competition (PLAN.md §3). Each agent writes its own
+`./ava compete <task>` is the iterative adversarial competition. Each agent writes its own
 implementation and black-box tests; then, every round, each agent attacks the others' **current** versions,
 the attacks are validated (input validator, blinded adjudicator, cross-checks) and executed in the sandbox,
 and each agent revises **its own** code from the verified failures against it. The next round attacks the
@@ -190,7 +190,7 @@ introduce new bugs which later attacks find, and a winner chosen on verified res
 
 Inputs that do not match the drafted parameter types (e.g. `None` for `s: str`) are outside the spec, so no
 test can demand particular behaviour for them. Builds are limited to one standard-library function for now;
-classes, several functions and editing existing files are planned (PLAN.md G1 and I).
+classes, several functions and editing existing files are not supported yet.
 
 Offline demo: `./ava build --from examples/plain_request/request.md --mock --mock-dir examples/parse_duration/mock -o /tmp/d.py`
 

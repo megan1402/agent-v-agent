@@ -1,4 +1,4 @@
-"""Iterative adversarial competition (``mode["workflow"] == "compete"``, PLAN.md section 3).
+"""Iterative adversarial competition (``mode["workflow"] == "compete"``).
 
 Rounds, on the existing states (one extra transition, EVALUATE -> ATTACK):
 

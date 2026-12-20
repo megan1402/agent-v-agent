@@ -1,4 +1,4 @@
-# Real-model smoke test for `ava compete` (PLAN.md Phase 1 follow-up). No mock fixtures on purpose.
+# Real-model smoke test for `ava compete`. No mock fixtures on purpose.
 task_id = "semver_compare"
 title = "Compare two semantic version strings"
 function_name = "compare_versions"

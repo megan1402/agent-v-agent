@@ -13,7 +13,7 @@ max_cost_usd = 2.00
 max_total_tokens = 1_500_000
 max_repair_iterations = 3
 
-[competition]            # ava compete: iterative attack <-> revise rounds (PLAN.md section 3)
+[competition]            # ava compete: iterative attack <-> revise rounds
 max_rounds = 3             # attack rounds (a revision phase between consecutive rounds)
 patience = 2               # stop after this many rounds without improvement of the best verified score
 regression_policy = "reject"   # "reject": a revision that breaks a test its previous version passed is not adopted

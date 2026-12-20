@@ -64,7 +64,7 @@ class StageLimits(BaseModel):
 
 
 class CompetitionConfig(BaseModel):
-    """The iterative competition (``workflow = "compete"``). See PLAN.md section 3."""
+    """The iterative competition (``workflow = "compete"``)."""
 
     max_rounds: int = 3            # attack rounds; a revision phase sits between consecutive rounds
     patience: int = 2              # stop when the best verified score has not improved for this many rounds
