@@ -40,8 +40,9 @@ def results_root() -> Path:
     return Path(os.environ.get("AVA_BENCH_DIR", REPO / "bench" / "results"))
 
 
-def _providers(cfg: AppConfig, task_mock_dir: Path) -> dict[str, Provider]:
-    return build_providers(cfg, [*cfg.agents, "adjudicator", "synthesizer"], task_mock_dir)
+def _providers(cfg: AppConfig, agents: list[str], task_mock_dir: Path) -> dict[str, Provider]:
+    """Only for the models that run: another configured model may have no API key."""
+    return build_providers(cfg, [*agents, "adjudicator", "synthesizer"], task_mock_dir)
 
 
 def _run_cfg(base: AppConfig, conf: BenchConfig, target: Optional[int]) -> AppConfig:
@@ -67,7 +68,7 @@ async def run_one(base: AppConfig, conf: BenchConfig, task: heldout.HiddenTask, 
     mode = {"workflow": conf.workflow, "bench_config": conf.name, "mock": mock, "non_interactive": True,
             "unsafe_local": get_runner.unsafe, "token_target": target}
     state = new_state(store.run_id, spec, mock_dir if mock else store.root, cfg, list(conf.agents), mode)
-    orch = Orchestrator(state, store, cfg, _providers(cfg, mock_dir), get_runner, interactive=False)
+    orch = Orchestrator(state, store, cfg, _providers(cfg, list(conf.agents), mock_dir), get_runner, interactive=False)
     t0 = time.monotonic()
     await orch.run()
     latency = time.monotonic() - t0
@@ -163,6 +164,7 @@ def bench_main(config: str, n_tasks: int, mock: bool, unsafe_local: bool, repeat
                               f"${max_total_usd:.2f}: not even one run could start")
         if mock:
             apply_mock(base)
+        configs = [c.with_agents(base.default_agents) for c in configs]
         need = max(base.role(a).max_tokens * base.prices[base.role(a).model].output_per_mtok / 1e6
                    for a in {a for c in configs for a in c.agents} | {"adjudicator", "synthesizer"}
                    if base.role(a).model in base.prices)

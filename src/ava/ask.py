@@ -395,6 +395,7 @@ class AskRun:
             status = "failed"
         s["status"], s["phase"] = status, "finished"
         s["finished"] = time.time()
+        self.save()  # copies the judge's cost into the state, which the report reads
         atomic_write(self.store.root / "answer.md", answer_markdown(s))
         self.progress(f"finished: {status}")
         return status

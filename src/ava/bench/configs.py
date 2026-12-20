@@ -2,28 +2,34 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 
 @dataclass(frozen=True)
 class BenchConfig:
     name: str
     workflow: str
-    agents: tuple[str, ...]
+    n_agents: int  # the first n of the configuration's default_agents compete
     budget_controlled: bool
     description: str
+    agents: tuple[str, ...] = ()  # filled in by with_agents
+
+    def with_agents(self, default_agents: list[str]) -> BenchConfig:
+        if len(default_agents) < self.n_agents:
+            raise ValueError(f"{self.name} needs {self.n_agents} models in default_agents (ava.toml)")
+        return replace(self, agents=tuple(default_agents[:self.n_agents]))
 
 
 CONFIGS: dict[str, BenchConfig] = {c.name: c for c in [
-    BenchConfig("B1", "single", ("builder",), False, "single agent, exactly one attempt"),
-    BenchConfig("B2", "self_repair", ("builder",), False, "single agent + self-generated tests + self-repair"),
-    BenchConfig("B3", "multi_select", ("builder", "skeptic"), False,
+    BenchConfig("B1", "single", 1, False, "single agent, exactly one attempt"),
+    BenchConfig("B2", "self_repair", 1, False, "single agent + self-generated tests + self-repair"),
+    BenchConfig("B3", "multi_select", 2, False,
                 "multiple independent agents + candidate selection (no attacking)"),
-    BenchConfig("B4", "adversarial", ("builder", "skeptic"), False, "full adversarial pipeline"),
-    BenchConfig("C1", "sample", ("builder",), True, "single agent, repeated independent sampling + selection"),
-    BenchConfig("C2", "self_repair_budget", ("builder",), True, "single agent, iterative self-testing and repair"),
-    BenchConfig("C3", "multi_sample", ("builder", "skeptic"), True, "multiple independent agents + selection"),
-    BenchConfig("C4", "adversarial", ("builder", "skeptic"), True, "full adversarial pipeline (sets the budget)"),
+    BenchConfig("B4", "adversarial", 2, False, "full adversarial pipeline"),
+    BenchConfig("C1", "sample", 1, True, "single agent, repeated independent sampling + selection"),
+    BenchConfig("C2", "self_repair_budget", 1, True, "single agent, iterative self-testing and repair"),
+    BenchConfig("C3", "multi_sample", 2, True, "multiple independent agents + selection"),
+    BenchConfig("C4", "adversarial", 2, True, "full adversarial pipeline (sets the budget)"),
 ]}
 TOKEN_TOLERANCE = 0.15  # C1-C3 must land within +-15% of C4's measured average
 

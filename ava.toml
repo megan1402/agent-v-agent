@@ -1,10 +1,10 @@
 # agent-v-agent configuration. Environment overrides:
 #   AVA_MODEL            -> model for every role
-#   AVA_MODEL_<ROLE>     -> model for one role, e.g. AVA_MODEL_SKEPTIC, AVA_MODEL_ADJUDICATOR
+#   AVA_MODEL_<NAME>     -> model for one agent or role, e.g. AVA_MODEL_GEMINI, AVA_MODEL_ADJUDICATOR
 #   AVA_RUNS_DIR         -> where run folders are written (default: ./runs)
 
 [run]
-default_agents = ["builder", "skeptic"]
+default_agents = ["deepseek", "gemini"]   # the models used when a request names none (names from [agents.*] below)
 concurrency = 4            # max concurrent sandbox executions AND concurrent LLM calls
 llm_batch_size = 12        # tests per adjudication call
 
@@ -61,34 +61,51 @@ base_url = "https://api.groq.com/openai/v1"
 key_env = "GROQ_API_KEY"
 capabilities = { structured_output = "json_object" }
 
-# --- Agents --------------------------------------------------------------------------------
-# name (table key) = identity; role = prompt priorities; provider/model/inference are separate.
-# Different providers per role keep the attacker, the attacked and the judge independent.
-# CONFIRM THE MODEL IDS before a real run (ava validates each with one tiny call first).
-# To use Claude instead: provider = "anthropic", model = "claude-opus-5-5" (needs ANTHROPIC_API_KEY).
+# --- Models that compete: ADD MORE MODELS HERE ----------------------------------------------
+# To add one, copy a block below and change it:
+#   [agents.my_name]        the name you use in requests: letters, digits and _ (e.g. "models deepseek and my_name")
+#   provider                "anthropic", or the name of a [providers.<name>] table above (a new company needs its own)
+#   model                   the provider's exact model ID
+#   role                    used only by ava run/build/hunt: builder (clear code), skeptic (edge cases), optimizer
+#                           (speed). ava ask and ava compete give every model the same instructions.
+# It also needs a [prices."<model ID>"] entry below, and the provider's API key in .env.
+# Models are used only when you name them, or when they are in default_agents at the top of this file.
+# Check the model IDs before a real run (ava validates each with one tiny call first).
 
-[agents.builder]
+[agents.deepseek]
 role = "builder"
 provider = "deepseek"
 model = "deepseek-flash"
 max_tokens = 12000
 
-[agents.skeptic]
+[agents.gemini]
 role = "skeptic"
 provider = "gemini"
 model = "gemini-3.8-flash"
 max_tokens = 12000
 
-[agents.optimizer]
-enabled = false
+[agents.gpt_oss]
 role = "optimizer"
 provider = "groq"
 model = "openai/gpt-oss-120b"
 max_tokens = 12000
 
-[adjudicator]
+[agents.gpt_oss_small]
+role = "builder"
 provider = "groq"
-model = "openai/gpt-oss-120b"
+model = "openai/gpt-oss-20b"
+max_tokens = 12000
+
+[agents.claude]             # needs ANTHROPIC_API_KEY in .env
+role = "skeptic"
+provider = "anthropic"
+model = "claude-haiku-5-5"
+max_tokens = 12000
+
+# The judge. Not Groq: its free tier allows 8,000 tokens per minute, and a real ava ask synthesis needed 9,166 (HTTP 413).
+[adjudicator]
+provider = "deepseek"
+model = "deepseek-v4-pro"
 max_tokens = 12000
 
 [synthesizer]

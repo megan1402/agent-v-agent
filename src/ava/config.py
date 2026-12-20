@@ -82,7 +82,7 @@ class CompetitionConfig(BaseModel):
 
 
 class AppConfig(BaseModel):
-    default_agents: list[str] = Field(default_factory=lambda: ["builder", "skeptic"])
+    default_agents: list[str] = Field(default_factory=lambda: ["deepseek", "gemini"])
     concurrency: int = 4
     llm_batch_size: int = 12
     max_cost_usd: float = 2.0
@@ -227,8 +227,15 @@ def validate_static(cfg: AppConfig) -> None:
             raise ConfigError(f"[{role.name}] max_tokens must be >= 16")
 
 
+DEMO_PLAYERS = ("builder", "skeptic", "optimizer")
+
+
 def apply_mock(cfg: AppConfig) -> AppConfig:
-    """--mock: every role uses the deterministic mock provider."""
+    """--mock: every role uses the deterministic mock provider, and the competitors are the demo players.
+
+    Their answers are scripted (with deliberate bugs), so they never carry the name of a real model."""
+    cfg.agents = {n: RoleConfig(name=n, role=n, max_tokens=12000) for n in DEMO_PLAYERS}
+    cfg.default_agents = list(DEMO_PLAYERS[:2])
     for role in [*cfg.agents.values(), cfg.adjudicator, cfg.synthesizer]:
         role.provider, role.model = "mock", "mock"
     return cfg

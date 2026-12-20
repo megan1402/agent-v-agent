@@ -186,7 +186,7 @@ def _config(mock: bool, budget: Optional[float]) -> AppConfig:
 def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="deterministic mock providers"),
         unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run code WITHOUT a sandbox (dev only)"),
         non_interactive: bool = typer.Option(False, "--non-interactive", help="exclude ambiguous tests, never pause"),
-        agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic,optimizer"),
+        agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. deepseek,gemini,gpt_oss"),
         budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for this run")) -> None:
     """Start a new run on a task folder."""
     cfg = _config(mock, budget)
@@ -222,7 +222,7 @@ def compete(task_dir: Optional[Path] = typer.Argument(None, help="task folder wi
                                                             "may a revision break a test its parent passed?"),
             same_model: Optional[str] = typer.Option(None, "--same-model", help="homogeneous competition: every "
                                                      "agent uses this provider:model independently"),
-            agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic,optimizer"),
+            agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. deepseek,gemini,gpt_oss"),
             budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for the whole competition"),
             mock: bool = typer.Option(False, "--mock", help="deterministic mock providers (free)"),
             mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures (default: <task>/mock)"),
@@ -403,7 +403,7 @@ def build(request: Optional[str] = typer.Argument(None, help="what to build, in 
           mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures for --mock"),
           unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run code WITHOUT a sandbox (dev only)"),
           non_interactive: bool = typer.Option(False, "--non-interactive", help="exclude ambiguous tests, never pause"),
-          agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic,optimizer"),
+          agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. deepseek,gemini,gpt_oss"),
           budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for this run")) -> None:
     """Build a function from a plain request: agents compete, attack each other's code, and the tests run in the
     sandbox. Unclear points become questions for you."""
@@ -456,7 +456,7 @@ def hunt(file: Path = typer.Argument(..., help="Python file with the function to
          unsafe_local: bool = typer.Option(False, "--unsafe-local", help="run code WITHOUT a sandbox (dev only)"),
          non_interactive: bool = typer.Option(False, "--non-interactive", help="never pause; open questions are "
                                               "reported as ambiguities"),
-         agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. builder,skeptic"),
+         agents: Optional[str] = typer.Option(None, "--agents", help="comma list, e.g. deepseek,gemini"),
          budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for this run")) -> None:
     """Bug hunt: agents try to prove bugs in an existing function with tests run in the sandbox."""
     cfg = _config(mock, budget)

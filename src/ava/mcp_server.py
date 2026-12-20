@@ -28,7 +28,7 @@ from typing import Any, Optional
 from mcp.server.mcpserver import MCPServer
 from mcp_types import ToolAnnotations
 
-from ava.config import REPO_ROOT, ConfigError, load_config
+from ava.config import REPO_ROOT, ConfigError, apply_mock, load_config
 from ava.jobs import JobError, Jobs
 
 MAX_WAIT_S = 50.0
@@ -81,13 +81,17 @@ def _budget(budget_usd: Optional[float], mock: bool) -> float:
     return float(budget_usd)
 
 
-def _models(models: Optional[list[str]]) -> list[str]:
+def _models(models: Optional[list[str]], mock: bool = False) -> list[str]:
     if not models:
         return []
     cfg = load_config()
+    if mock:
+        apply_mock(cfg)
     unknown = [m for m in models if m not in cfg.agents]
     if unknown:
-        raise JobError(f"unknown model name(s) {unknown}; available: {', '.join(cfg.agents)} (see ava_models)")
+        raise JobError(f"unknown model name(s) {unknown}; available: {', '.join(cfg.agents)} "
+                       + ("(demo players: a mock job replays scripted answers, not real models)" if mock
+                          else "(see ava_models)"))
     return list(models)
 
 
@@ -110,6 +114,7 @@ def ava_models() -> dict[str, Any]:
                      "usd_per_mtok_in_out": [price.input_per_mtok, price.output_per_mtok] if price else None}
     judge = cfg.adjudicator
     return {"models": out, "judge": f"{judge.provider}:{judge.model}",
+            "to_add_a_model": f"edit {REPO_ROOT / 'ava.toml'}, section ADD MORE MODELS HERE",
             "max_budget_usd_per_job": 0.0 if mock_only() else max_budget(), "mock_only": mock_only()}
 
 
@@ -138,7 +143,7 @@ async def ava_ask(request: str, budget_usd: Optional[float] = None, context: str
     total. Returns a job_id: then ava_status(job_id, wait_seconds=45) and ava_result(job_id)."""
     try:
         budget = _budget(budget_usd, mock)
-        names = _models(models)
+        names = _models(models, mock)
         j = jobs()
         token = j.token()
         args = ["--from", str(j.write_input(f"{token}.request.md", request)), "--rounds", str(rounds),
@@ -169,7 +174,7 @@ async def ava_compete(request: str = "", signature: str = "", budget_usd: Option
     answers, e.g. "examples/compete_demo"). Returns a job_id: then ava_status / ava_result."""
     try:
         budget = _budget(budget_usd, mock)
-        names = _models(models)
+        names = _models(models, mock)
         if not 1 <= rounds <= 5:
             raise JobError("rounds must be between 1 and 5")
         j = jobs()

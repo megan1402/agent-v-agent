@@ -34,7 +34,8 @@ No API keys are needed: the demo replays recorded model answers, while its tests
    ```
 
 In the competition, one model's `merge_intervals` turns `[[1, 10], [2, 3]]` into `[[1, 3]]`. Another model's test
-exposes the bug, and the repaired version goes on to win.
+exposes the bug, and the repaired version goes on to win. The demo's players are called `builder`, `skeptic` and
+`optimizer`; they are not real models, because their answers (and bugs) are scripted.
 
 **Using real models.** The configuration starts in demo-only mode, which refuses paid jobs. To turn real models on,
 add your API keys (see [Setup](#setup)), set `AVA_MCP_MOCK_ONLY` to `"0"` in `.vscode/mcp.json` and restart the
@@ -45,9 +46,30 @@ what Copilot sends them, and that text goes to the providers you configure, so l
 **If `ava_compete` says Docker is not available** while Docker is running, add the folder that contains your `docker`
 command to `PATH` in `.vscode/mcp.json`.
 
+## Choose and add models
+
+Every model has a name in `ava.toml`. Use those names in your requests:
+
+| Name | Model | API key in `.env` |
+|---|---|---|
+| `deepseek` (default) | DeepSeek Flash | `DEEPSEEK_API_KEY` |
+| `gemini` (default) | Gemini 3.8 Flash | `GEMINI_API_KEY` |
+| `gpt_oss` | GPT-OSS 120B, through Groq | `GROQ_API_KEY` |
+| `gpt_oss_small` | GPT-OSS 20B, through Groq | `GROQ_API_KEY` |
+| `claude` | Claude Haiku | `ANTHROPIC_API_KEY` |
+
+```text
+Use ava_ask with models deepseek, gemini and gpt_oss to find bugs in users.py. Pass the file as context.
+```
+
+A request that names no models uses `default_agents`. The judge is DeepSeek V4 Pro, so `DEEPSEEK_API_KEY` is always
+needed. **To add a model**, open `ava.toml`, find **ADD MORE MODELS HERE**, copy a block and change it, then add its
+price under `[prices]`. A company that is not listed yet also needs a provider table: see
+[Adding a provider](#adding-a-provider). There is no limit on the number of models, but each one adds cost.
+
 ## How it works
 
-Several LLM agents (builder, skeptic, optionally optimizer) independently write a solution and black-box
+Several LLM agents independently write a solution and black-box
 tests from a task specification. Then they attack each other's code with targeted tests. Every generated
 test is adjudicated in layers: deterministic checks, an LLM adjudicator that never sees who wrote the test
 or how candidates did on it, probe investigation, and a cross-check for tests every candidate fails. If
@@ -80,17 +102,18 @@ Real API runs need keys for the providers your roles use. Put them in the enviro
 git-ignored `.env`:
 
 ```bash
-DEEPSEEK_API_KEY=...     # builder, synthesizer (default ava.toml)
-GEMINI_API_KEY=...       # skeptic
-GROQ_API_KEY=...         # adjudicator (and the optional optimizer)
-# ANTHROPIC_API_KEY=...  # only if a role uses provider = "anthropic"
+DEEPSEEK_API_KEY=...     # deepseek, the judge (adjudicator) and the synthesizer
+GEMINI_API_KEY=...       # gemini
+GROQ_API_KEY=...         # only for gpt_oss and gpt_oss_small
+# ANTHROPIC_API_KEY=...  # only for claude
 ```
 
-Providers, models and prices live in `ava.toml`. The defaults put each role on a different provider
-(DeepSeek builds, Gemini attacks, Groq judges), so no Anthropic key is needed. **Check the model IDs and
+Providers, models and prices live in `ava.toml`. By default DeepSeek Flash and Gemini compete
+and DeepSeek V4 Pro judges, so no Anthropic key is needed. The judge is never one of the competing models, but it
+shares a provider with `deepseek`; for full independence, give `[adjudicator]` a provider that is not competing. **Check the model IDs and
 the prices before a real run** (the Groq prices are from third-party trackers). The budget cap
 (`max_cost_usd`, default $2 per run) is enforced by reserving each call's worst case first. Override
-models with `AVA_MODEL` (all roles) or `AVA_MODEL_<ROLE>` (e.g. `AVA_MODEL_SKEPTIC`); a model
+models with `AVA_MODEL` (all roles) or `AVA_MODEL_<NAME>` (e.g. `AVA_MODEL_GEMINI`); a model
 override keeps the role's provider.
 
 ## Commands
@@ -103,7 +126,7 @@ override keeps the role's provider.
 ./ava build --from request.md -o src/durations.py      # request in a file; >>> examples become trusted tests
 ./ava run examples/parse_duration                      # real API, Docker sandbox, may pause with questions
 ./ava run examples/parse_duration --mock --unsafe-local --non-interactive   # offline demo, no sandbox
-./ava run <task> --agents builder,skeptic,optimizer --budget 1.50
+./ava run <task> --agents deepseek,gemini,gpt_oss --budget 1.50
 ./ava hunt <file.py> --function <name> [--repair]       # review existing code (see Bug hunt)
 ./ava clarify <run-id>                                 # answer the batch (prompted), or:
 ./ava clarify <run-id> --answer q1=1 --answer q2="free text"
@@ -269,9 +292,11 @@ base_url = "https://api.myhost.example/v1"   # https only; requests go to <base_
 key_env = "MYHOST_API_KEY"
 capabilities = { structured_output = "json_object" }   # or "json_schema" / "prompt"
 
-[agents.skeptic]
+[agents.my_model]          # the name you use in requests
+role = "builder"
 provider = "myhost"
 model = "some-model"
+max_tokens = 12000
 
 [prices."some-model"]
 input_per_mtok = 1.0
@@ -342,3 +367,7 @@ import it.
 .venv/bin/python scripts/make_hunt_fixtures.py   # examples/bughunt/mock
 ruff check src tests scripts           # if ruff is installed (not a dependency)
 ```
+
+## Licence
+
+[MIT](LICENSE)

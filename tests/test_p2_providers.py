@@ -148,22 +148,22 @@ def test_prompt_mode_puts_schema_in_system_prompt(tmp_path: Path) -> None:
 
 
 def test_env_overrides_models() -> None:
-    cfg = load_config(env={"AVA_MODEL": "model-all", "AVA_MODEL_SKEPTIC": "model-skeptic"})
-    assert cfg.agents["builder"].model == "model-all"
-    assert cfg.agents["skeptic"].model == "model-skeptic"
+    cfg = load_config(env={"AVA_MODEL": "model-all", "AVA_MODEL_GEMINI": "model-gemini"})
+    assert cfg.agents["deepseek"].model == "model-all"
+    assert cfg.agents["gemini"].model == "model-gemini"
     assert cfg.adjudicator.model == "model-all"
 
 
 def test_real_run_validation_names_the_bad_setting(monkeypatch) -> None:
     monkeypatch.setattr("ava.config.api_key", lambda: "sk-test")
-    cfg = load_config(env={"AVA_MODEL_SKEPTIC": "no-such-priced-model"})
-    with pytest.raises(ConfigError, match=r"\[skeptic\].*no-such-priced-model.*prices"):
-        validate_for_real_run(cfg, ["builder", "skeptic"])
+    cfg = load_config(env={"AVA_MODEL_GEMINI": "no-such-priced-model"})
+    with pytest.raises(ConfigError, match=r"\[gemini\].*no-such-priced-model.*prices"):
+        validate_for_real_run(cfg, ["deepseek", "gemini"])
     monkeypatch.setattr("ava.config.api_key", lambda: None)
     cfg = load_config(env={})
-    cfg.agents["builder"].provider, cfg.agents["builder"].model = "anthropic", "claude-opus-5-5"
+    cfg.agents["deepseek"].provider, cfg.agents["deepseek"].model = "anthropic", "claude-opus-5-5"
     with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
-        validate_for_real_run(cfg, ["builder"])
+        validate_for_real_run(cfg, ["deepseek"])
 
 
 def test_validation_call_failure_is_config_error() -> None:

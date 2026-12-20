@@ -64,7 +64,7 @@ def session(tmp_path_factory):
             out["tools"] = {t.name for t in (await client.list_tools()).tools}
             out["models"] = await call(client, "ava_models")
             out["estimate"] = await call(client, "ava_estimate", request="Is this thread-safe?",
-                                         context="x = 1", models=["builder", "skeptic"], rounds=1)
+                                         context="x = 1", models=["deepseek", "gemini"], rounds=1)
             ask = await call(client, "ava_ask", request="Is get_user thread-safe?", context="def get_user(): ...",
                              models=["builder", "skeptic"], mock=True)
             out["ask"] = ask
@@ -87,8 +87,9 @@ def test_the_server_offers_both_workflows_and_the_job_tools(session) -> None:
 
 def test_models_and_estimate_make_no_calls(session) -> None:
     out = session[0]
-    assert "builder" in out["models"]["models"] and out["models"]["judge"]
-    assert out["estimate"]["at_most_usd"] > 0 and out["estimate"]["models"] == ["builder", "skeptic"]
+    assert {"deepseek", "gemini", "gpt_oss"} <= set(out["models"]["models"]) and out["models"]["judge"]
+    assert "ava.toml" in out["models"]["to_add_a_model"]
+    assert out["estimate"]["at_most_usd"] > 0 and out["estimate"]["models"] == ["deepseek", "gemini"]
 
 
 def test_ask_runs_as_a_job_and_returns_the_synthesized_answer(session) -> None:
@@ -125,7 +126,8 @@ def test_paid_jobs_need_a_budget_within_the_servers_limit(tmp_path) -> None:
                     await call(client, "ava_compete", request="r", signature="def f(x: int) -> int"),
                     await call(client, "ava_compete", task_dir="../etc", budget_usd=0.1),
                     await call(client, "ava_compete", request="r", signature="def f(x: int) -> int", mock=True),
-                    await call(client, "ava_ask", request="q", budget_usd=0.1, models=["nobody"])]
+                    await call(client, "ava_ask", request="q", budget_usd=0.1, models=["nobody"]),
+                    await call(client, "ava_ask", request="q", mock=True, models=["deepseek"])]
 
     replies = run(go())
     assert "needs budget_usd" in replies[0]["error"]
@@ -134,6 +136,7 @@ def test_paid_jobs_need_a_budget_within_the_servers_limit(tmp_path) -> None:
     assert "under examples/" in replies[3]["error"]
     assert "mock competitions replay recorded answers" in replies[4]["error"]
     assert "unknown model name" in replies[5]["error"]
+    assert "demo players" in replies[6]["error"]  # a scripted answer never carries a real model's name
     assert not list(tmp_path.glob("*/job.json"))  # nothing was started
 
 

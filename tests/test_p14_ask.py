@@ -99,6 +99,16 @@ def test_answer_md_leads_with_the_final_answer_and_says_nothing_was_executed(dem
     assert saved["status"] == "done" and saved["progress"][-1]["msg"] == "finished: done"
 
 
+def test_answer_md_cost_includes_the_judge(demo) -> None:
+    """Regression (run 20261220-212419_ask): answer.md said $0.1291 while the run had cost $0.1863, because the report
+    was written before the judge's call was copied into the saved budget."""
+    root = demo[0].store.root
+    budget = json.loads((root / "ask.json").read_text())["budget"]
+    text = (root / "answer.md").read_text()
+    assert f"Cost: ${budget['usage_reported_usd']:.4f} model cost, estimated bill ${budget['billed_usd']:.4f}" in text
+    assert f"{budget['tokens_in']} in / {budget['tokens_out']} out tokens" in text
+
+
 def test_zero_rounds_is_answers_plus_synthesis(tmp_path) -> None:
     run, provider = start(tmp_path, rounds=0)
     assert asyncio.run(run.run()) == "done"
@@ -149,8 +159,8 @@ def test_bad_requests_are_refused_before_any_call() -> None:
 def test_worst_case_grows_with_rounds_and_uses_the_price_table() -> None:
     from ava.config import load_config
     cfg = load_config(env={})
-    w0 = worst_case_usd(cfg, ["builder", "skeptic"], 0, REQUEST, CONTEXT)
-    w1 = worst_case_usd(cfg, ["builder", "skeptic"], 1, REQUEST, CONTEXT)
+    w0 = worst_case_usd(cfg, ["deepseek", "gemini"], 0, REQUEST, CONTEXT)
+    w1 = worst_case_usd(cfg, ["deepseek", "gemini"], 1, REQUEST, CONTEXT)
     assert 0 < w0 < w1
 
 
@@ -164,7 +174,7 @@ def test_cli_ask_mock_and_estimate(tmp_path) -> None:
             "builder,skeptic", "--mock", "--mock-dir", str(DEMO / "mock"), runs_dir=tmp_path)
     assert r.returncode == 0, r.stdout + r.stderr
     assert "# Final answer" in r.stdout and "finished: done" in r.stdout
-    e = cli("ask", "question", "--agents", "builder,skeptic", "--estimate", "--budget", "0.3", runs_dir=tmp_path)
+    e = cli("ask", "question", "--agents", "deepseek,gemini", "--estimate", "--budget", "0.3", runs_dir=tmp_path)
     assert e.returncode == 0 and "at most $" in e.stdout and "No calls made" in e.stdout
     assert len(list(tmp_path.glob("*_ask"))) == 1  # the estimate made no run
 

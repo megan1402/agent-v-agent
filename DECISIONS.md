@@ -188,3 +188,22 @@ Run 20261218-180523_semver_compare ($0.12) showed three mechanism faults; all ar
   AVA imports it: only `ava.mcp_server`. The core engine keeps its four runtime dependencies.
 - The MCP server never offers the unsafe local runner (a model chooses tool arguments; the sandbox decision stays
   with the person). Paid jobs need an explicit budget, capped by `AVA_MCP_MAX_BUDGET_USD` (default $1.00).
+
+## Judge moved to DeepSeek V4 Pro (2026-12-20)
+
+- **The adjudicator/judge is `deepseek:deepseek-v4-pro`, no longer `groq:openai/gpt-oss-120b`** (replaces the Groq part
+  of the 2026-12-16 default). Reason: the first real `ask` that reached synthesis (run 20261220-210946_ask) lost its
+  final answer to HTTP 413: Groq's free tier allows 8,000 tokens per minute and the request needed 9,166. The old judge
+  was also the same model as the optional optimizer. Trade-offs: the judge now shares a provider with the builder, and
+  it costs more ($1.32 / $3.96 per million tokens instead of $0.15 / $0.60). It applies to every workflow.
+
+## Models are named after themselves (2026-12-20)
+
+- **Agents in `ava.toml` are `deepseek`, `gemini`, `gpt_oss`, `gpt_oss_small` and `claude`** instead of `builder`,
+  `skeptic` and `optimizer`: in `ask` and `compete` every model gets the same instructions, so the old names suggested a
+  difference that did not exist. The roles with those names remain (`role = ...`; used by run, build and hunt).
+- **Mock runs use separate demo players** (`builder`, `skeptic`, `optimizer`; `DEMO_PLAYERS` in `config.py`). Their
+  answers are scripted, with deliberate bugs, so they must not appear under a real model's name.
+- **Benchmark configurations take the first one or two `default_agents`** instead of fixed names, and create providers
+  only for the models that run, so a configured model without an API key does not matter.
+- Runs from before this change keep the old names; an unfinished real one cannot be resumed.

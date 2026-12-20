@@ -279,11 +279,11 @@ def test_per_agent_cap_is_a_hard_limit(tmp_path) -> None:
 def test_homogeneous_and_heterogeneous_setups() -> None:
     spec = load_task(DEMO)
     cfg = load_config(env={})  # real config: no call is made here
-    cfg.agents["skeptic"].model, cfg.agents["skeptic"].provider = "gemini-3.8-flash", "gemini"
-    het = new_compete_state("r", spec, DEMO, cfg, ["builder", "skeptic"], {})
+    cfg.agents["gemini"].model, cfg.agents["gemini"].provider = "gemini-3.8-flash", "gemini"
+    het = new_compete_state("r", spec, DEMO, cfg, ["deepseek", "gemini"], {})
     assert het.mode["competition"]["kind"] == "heterogeneous"
     cfg = load_config(env={})
-    hom = new_compete_state("r", spec, DEMO, cfg, ["builder", "skeptic", "optimizer"], {},
+    hom = new_compete_state("r", spec, DEMO, cfg, ["deepseek", "gemini", "gpt_oss"], {},
                             same_model="deepseek:deepseek-flash")
     c = hom.mode["competition"]
     assert c["kind"] == "homogeneous" and set(c["models"].values()) == {"deepseek:deepseek-flash"}
@@ -293,9 +293,9 @@ def test_homogeneous_and_heterogeneous_setups() -> None:
     apply_model_overrides(fresh, hom.mode)
     assert {fresh.role(a).model for a in hom.agents} == {"deepseek-flash"}
     with pytest.raises(FatalRunError):
-        new_compete_state("r", spec, DEMO, cfg, ["builder"], {})
+        new_compete_state("r", spec, DEMO, cfg, ["deepseek"], {})
     with pytest.raises(FatalRunError):
-        new_compete_state("r", spec, DEMO, cfg, ["builder", "skeptic"], {}, same_model="nomodel")
+        new_compete_state("r", spec, DEMO, cfg, ["deepseek", "gemini"], {}, same_model="nomodel")
 
 
 def test_winner_tie_break_is_seeded_and_last() -> None:

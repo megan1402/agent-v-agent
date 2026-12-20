@@ -270,7 +270,7 @@ def test_a_successful_retry_is_not_logged_with_the_first_attempts_error() -> Non
 
     usage = {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150}
     llm, records = _llm(load_config(env={}), _Transport(_reply("not json", usage), _reply(SOLVE_JSON, usage)))
-    out, _ = asyncio.run(llm.call("builder", "solve", "sys", "user", SolveOut))
+    out, _ = asyncio.run(llm.call("deepseek", "solve", "sys", "user", SolveOut))
     assert out is not None
     assert records[0]["validation_error"] and records[1]["validation_error"] is None
 
@@ -296,7 +296,7 @@ def test_raw_usage_is_kept_in_the_record_for_audit() -> None:
 
     usage = {"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 900}
     llm, records = _llm(load_config(env={}), _Transport(_reply(SOLVE_JSON, usage)), provider="gemini")
-    asyncio.run(llm.call("skeptic", "solve", "sys", "user", SolveOut))
+    asyncio.run(llm.call("gemini", "solve", "sys", "user", SolveOut))
     assert records[0]["raw_usage"] == usage and records[0]["tokens_out"] == 800
     assert "total_tokens" in records[0]["usage_note"]
 
@@ -309,12 +309,12 @@ def test_free_tier_calls_add_model_cost_but_no_bill(free: bool) -> None:
     cfg.providers["gemini"].free_tier = free
     usage = {"prompt_tokens": 1000, "completion_tokens": 1000, "total_tokens": 2000}
     llm, _ = _llm(cfg, _Transport(_reply(SOLVE_JSON, usage)), provider="gemini")
-    asyncio.run(llm.call("skeptic", "solve", "sys", "user", SolveOut))
+    asyncio.run(llm.call("gemini", "solve", "sys", "user", SolveOut))
     b = llm.budget.state
-    price = cfg.prices[cfg.agents["skeptic"].model]
+    price = cfg.prices[cfg.agents["gemini"].model]
     model_cost = (1000 * price.input_per_mtok + 1000 * price.output_per_mtok) / 1e6
     assert b.usage_reported_usd == pytest.approx(model_cost)  # comparable across tiers
-    assert b.per_agent["skeptic"].usage_reported_usd == pytest.approx(model_cost)
+    assert b.per_agent["gemini"].usage_reported_usd == pytest.approx(model_cost)
     assert b.billed_usd == pytest.approx(0.0 if free else model_cost)
     assert b.per_stage["solve"].billed_usd == pytest.approx(0.0 if free else model_cost)
     # the run budget still counts model cost: a free tier never lets a run exceed its configured limits

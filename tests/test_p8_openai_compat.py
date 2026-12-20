@@ -10,7 +10,7 @@ import pytest
 
 from ava.agents.prompts import SolveOut
 from ava.budget import Budget
-from ava.config import ConfigError, load_config, validate_for_real_run
+from ava.config import ConfigError, apply_mock, load_config, validate_for_real_run
 from ava.llm import LLM
 from ava.models import BudgetState
 from ava.providers import build_providers
@@ -239,7 +239,7 @@ def test_structured_call_puts_schema_in_prompt_and_settles_cost() -> None:
     prov = OpenAICompatProvider("deepseek", "https://api.example.test", "k", transport=t, retry_wait_s=0)
     budget = Budget(BudgetState(max_cost_usd=1.0, max_total_tokens=10**7), cfg.prices)
     llm = LLM(cfg, budget, {"deepseek": prov})
-    out, usage = asyncio.run(llm.call("builder", "solve", "sys", "user", SolveOut))
+    out, usage = asyncio.run(llm.call("deepseek", "solve", "sys", "user", SolveOut))
     assert out is not None and out.code == SOLVE["code"]
     body = t.calls[0][2]
     assert body["response_format"] == {"type": "json_object"}
@@ -253,7 +253,7 @@ def test_invalid_json_is_retried_once_with_the_error() -> None:
     t = FakeTransport(ok("not json"), ok(json.dumps(SOLVE)))
     prov = OpenAICompatProvider("deepseek", "https://api.example.test", "k", transport=t, retry_wait_s=0)
     llm = LLM(cfg, Budget(BudgetState(max_cost_usd=1.0, max_total_tokens=10**7), cfg.prices), {"deepseek": prov})
-    out, _ = asyncio.run(llm.call("builder", "solve", "sys", "user", SolveOut))
+    out, _ = asyncio.run(llm.call("deepseek", "solve", "sys", "user", SolveOut))
     assert out is not None and "could not be used" in t.calls[1][2]["messages"][1]["content"]
 
 
@@ -266,7 +266,7 @@ def test_default_config_needs_no_anthropic_key(monkeypatch) -> None:
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setattr("ava.config.read_dotenv", lambda path: {})
     cfg = load_config(env={})
-    roles = ["builder", "skeptic", "adjudicator", "synthesizer"]
+    roles = ["deepseek", "gemini", "gpt_oss", "adjudicator", "synthesizer"]
     assert "anthropic" not in {cfg.role(r).provider for r in roles}
     validate_for_real_run(cfg, roles)
     providers = build_providers(cfg, roles)
@@ -275,11 +275,42 @@ def test_default_config_needs_no_anthropic_key(monkeypatch) -> None:
     assert providers["gemini"].capabilities("m", {}).structured_output == "prompt"
 
 
+def test_every_configured_model_is_complete_and_the_demo_uses_no_real_names() -> None:
+    cfg = load_config(env={})
+    assert set(cfg.default_agents) <= set(cfg.agents)
+    for agent in cfg.agents.values():
+        assert agent.model and cfg.price(agent.model) is not None, agent.name
+        assert agent.role in ("builder", "skeptic", "optimizer"), agent.name
+    real = set(cfg.agents)
+    apply_mock(cfg)
+    assert not real & set(cfg.agents) and set(cfg.default_agents) <= set(cfg.agents)
+    assert all(a.provider == "mock" for a in cfg.agents.values())
+
+
+def test_the_benchmark_takes_its_models_from_the_configuration() -> None:
+    from ava.bench.configs import CONFIGS
+
+    cfg = load_config(env={})
+    assert CONFIGS["B1"].with_agents(cfg.default_agents).agents == ("deepseek",)
+    assert CONFIGS["C4"].with_agents(cfg.default_agents).agents == ("deepseek", "gemini")
+    with pytest.raises(ValueError, match="needs 2 models"):
+        CONFIGS["C4"].with_agents(["deepseek"])
+
+
+def test_default_judge_is_not_a_competitor_and_not_on_groq() -> None:
+    """Regression (run 20261220-210946_ask): the judge was also the optimizer's model, and its synthesis request was
+    refused with HTTP 413 because Groq's free tier allows only 8,000 tokens per minute."""
+    cfg = load_config(env={})
+    judge = cfg.adjudicator
+    assert judge.provider != "groq"
+    assert (judge.provider, judge.model) not in {(r.provider, r.model) for r in cfg.agents.values()}
+
+
 def test_missing_provider_key_names_the_variable(monkeypatch) -> None:
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr("ava.config.read_dotenv", lambda path: {})
-    with pytest.raises(ConfigError, match=r"\[skeptic\] GEMINI_API_KEY is not set"):
-        validate_for_real_run(load_config(env={}), ["skeptic"])
+    with pytest.raises(ConfigError, match=r"\[gemini\] GEMINI_API_KEY is not set"):
+        validate_for_real_run(load_config(env={}), ["gemini"])
 
 
 def _write_config(tmp_path: Path, extra: str) -> Path:
@@ -348,4 +379,4 @@ def test_validation_ping_times_out(monkeypatch) -> None:
     cfg = load_config(env={})
     llm = LLM(cfg, Budget(BudgetState(max_cost_usd=1.0, max_total_tokens=10**7), cfg.prices), {"deepseek": Slow()})
     with pytest.raises(ConfigError, match="did not answer"):
-        asyncio.run(llm.validate_model("builder"))
+        asyncio.run(llm.validate_model("deepseek"))
