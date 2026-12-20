@@ -14,7 +14,7 @@ from typing import Any, Callable, Optional, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
-from ava.budget import Budget
+from ava.budget import Budget, call_cost
 from ava.config import AppConfig, ConfigError
 from ava.models import Usage
 from ava.providers.base import Attempt, LLMRequest, Provider, ProviderError
@@ -89,10 +89,7 @@ class LLM:
         caps = provider.capabilities(role.model, role.capabilities)
         billed = self._billed(role.provider)
         schema = strict_schema(out_model)
-        sys_prompt = system
-        if caps.structured_output != "json_schema":
-            sys_prompt += ("\n\nRespond with ONLY one JSON object (no prose, no code fence) that matches "
-                           f"this JSON schema:\n{json.dumps(schema)}")
+        sys_prompt = _system_prompt(system, schema, caps)
         agent = agent_label or role_name
         meta = {**(meta or {}), "stage": stage, "agent": agent}
         limit = max_tokens or role.max_tokens
@@ -109,7 +106,7 @@ class LLM:
             last_error = ""  # each attempt is recorded with ITS OWN error (a stale one made successes look failed)
             req = LLMRequest(system=sys_prompt, user=prompt, schema=schema, schema_name=out_model.__name__,
                              max_tokens=limit, model=role.model, inference=inference, meta=meta)
-            est_in = (len(sys_prompt) + len(prompt)) // 3 + 50
+            est_in = _est_in(sys_prompt, prompt)
             reservation = self.budget.reserve(role.model, est_in, limit, stage, agent, billed=billed)
             usage.reserved_usd += reservation.cost_usd
             try:
@@ -156,7 +153,9 @@ class LLM:
                                        "usage_reported_usd": cost, "reserved_usd": reservation.cost_usd,
                                        "stop_reason": resp.stop_reason, "validation_error": last_error or None,
                                        "provider_retries": [vars(a) for a in resp.retried],
-                                       "effort_note": effort_note})
+                                       "effort_note": effort_note,
+                                       # a usable reply whose unusable items were left out (and why)
+                                       "dropped_items": getattr(parsed, "dropped", None) or None})
             if parsed is not None:
                 return parsed, usage
             self.budget.record_failed_call(stage, agent)
@@ -169,6 +168,21 @@ class LLM:
         usage.failure = ("truncated: " if truncated else "invalid structured output: ") + last_error[:400]
         self.failures.append(f"{stage}/{agent}: {usage.failure[:200]} (after retry)")
         return None, usage
+
+    def worst_case_usd(self, role_name: str, system: str, user: str, out_model: type[BaseModel],
+                       max_tokens: Optional[int] = None) -> float:
+        """The reservation ``call`` would make for its first attempt (same estimate, same price)."""
+        role = self.cfg.role(role_name)
+        caps = self._provider(role.provider).capabilities(role.model, role.capabilities)
+        est_in = _est_in(_system_prompt(system, strict_schema(out_model), caps), user)
+        return call_cost(self.budget.price(role.model), est_in, max_tokens or role.max_tokens)
+
+    def affords_parallel(self, costs: list[float]) -> bool:
+        """True when the run budget can hold every call's reservation at once, with room for one retry each, so
+        running them concurrently can never hit a limit that running them one by one would not."""
+        b = self.budget
+        tokens_ok = b.state.tokens_in + b.state.tokens_out + b.state.reserved_tokens < b.state.max_total_tokens
+        return tokens_ok and 2 * sum(costs) <= b.remaining_usd()
 
     async def validate_model(self, role_name: str) -> None:
         """One minimal request (tiny max_tokens), counted in the budget. Raises ConfigError on failure."""
@@ -189,6 +203,18 @@ class LLM:
             self.budget.release(reservation)
             raise ConfigError(f"[{role_name}] validation call to {role.provider}:{role.model} failed: {e}") from e
         self.budget.settle(reservation, resp.tokens_in, resp.tokens_out, resp.latency_ms)
+
+
+def _system_prompt(system: str, schema: dict[str, Any], caps: Any) -> str:
+    if caps.structured_output == "json_schema":
+        return system
+    return (system + "\n\nRespond with ONLY one JSON object (no prose, no code fence) that matches "
+            f"this JSON schema:\n{json.dumps(schema)}")
+
+
+def _est_in(system: str, user: str) -> int:
+    """Estimated input tokens of a call: the reservation and every affordability check use this one figure."""
+    return (len(system) + len(user)) // 3 + 50
 
 
 def _unknown(e: ProviderError) -> Attempt:

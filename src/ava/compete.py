@@ -297,12 +297,15 @@ class CompeteStages(WorkflowStages):
             targets = [st.candidate(current[a]) for a in st.agents if a != agent and a in current]
             if targets:
                 why: list[str] = []
+                dropped: list[str] = []
                 jobs.append(calls.attack(self.llm, agent, st.spec, targets, Phase.ATTACK, r, neutral=True,
-                                         limits=self.limits("attack"), failure=why))
-                agents.append((agent, key, why))
-        for (agent, key, why), (tests, mapping, ok) in zip(agents, await gather(*jobs), strict=True):
+                                         limits=self.limits("attack"), failure=why, dropped=dropped))
+                agents.append((agent, key, why, dropped))
+        for (agent, key, why, dropped), (tests, mapping, ok) in zip(agents, await gather(*jobs), strict=True):
             st.attack_labels[f"attack/{agent}/{r}"] = mapping
             rec["attacks"][agent] = {"targets": mapping, **self._add(agent, tests), "ok": ok}
+            if dropped:  # unusable items of a usable reply: left out, the rest kept
+                rec["attacks"][agent]["dropped"] = dropped
             self._done("attacked").append(key)
             if not ok:
                 st.failed_steps.append(f"attack/{agent}/{r}")
@@ -546,12 +549,21 @@ class CompeteStages(WorkflowStages):
                           "accepted_passed": ev.ranking.accepted_passed, "clusters": ev.ranking.failure_clusters,
                           "regressions": regressions[agent]})
         (wkey, wagent, wcid) = ranking[0]
-        why = (f"{wcid} ranks first on verified results: {table[0]['mandatory_passed']} of "
-               f"{table[0]['mandatory_passed'] + table[0]['mandatory_failed']} mandatory tests pass")
-        if len(ranking) > 1:
-            why += f"; ahead of {ranking[1][2]} on: {decided_by(wkey, ranking[1][0])}"
+        # identical verified results (everything but the seeded tie-break) are a tie, and are reported as one
+        tied = [cid for key, _a, cid in ranking if key[:-1] == wkey[:-1]]
+        total = table[0]['mandatory_passed'] + table[0]['mandatory_failed']
+        if len(tied) > 1:
+            why = (f"tie: {', '.join(tied)} have identical verified results ({table[0]['mandatory_passed']} of "
+                   f"{total} mandatory tests pass each); {wcid} is listed first only by the seeded tie-break, "
+                   "which says nothing about quality")
+        else:
+            why = f"{wcid} ranks first on verified results: {table[0]['mandatory_passed']} of {total} mandatory " \
+                  "tests pass"
+            if len(ranking) > 1:
+                why += f"; ahead of {ranking[1][2]} on: {decided_by(wkey, ranking[1][0])}"
         comp["winner"] = {"agent": wagent, "version": wcid, "reason": why, "ranking": table,
-                          "selected_by": "execution results only (no LLM preference)"}
+                          "selected_by": "execution results only (no LLM preference)",
+                          "tie": tied if len(tied) > 1 else []}
         settings = comp["settings"]
         last = comp["rounds"][-1] if comp["rounds"] else {}
         detail = STOP_TEXT[reason].format(**settings, round=comp["round"], detail=self._no_evidence(last) or "")
@@ -560,7 +572,8 @@ class CompeteStages(WorkflowStages):
                         "incomplete_rounds": [r for r, _ in incomplete]}
         st.best_candidate_id = wcid
         clean = not table[0]["mandatory_failed"]
-        st.final_message = (f"{detail}. Winner: {wcid} ({why}). "
+        head = f"Tie between {', '.join(tied)}" if len(tied) > 1 else f"Winner: {wcid}"
+        st.final_message = (f"{detail}. {head} ({why}). "
                             + ("It passes every validated test: evidence, not proof of correctness."
                                if clean else f"It still fails {table[0]['mandatory_failed']} validated test(s)."))
         if incomplete:
@@ -621,7 +634,9 @@ def history_markdown(state: RunState, code: bool = False) -> list[str]:
         for agent, a in rec.get("attacks", {}).items():
             out.append(f"- **{agent}** attacked {', '.join(a['targets'].values())}: {_n(a['proposed'], 'test')}, {a['new']} "
                        f"new, {a['duplicates']} already known"
-                       + ("" if a.get("ok", True) else f" (call failed: {a.get('failure', 'unknown')})"))
+                       + ("" if a.get("ok", True) else f" (call failed: {a.get('failure', 'unknown')})")
+                       + (f"; {_n(len(a['dropped']), 'unusable test')} in the reply left out "
+                          f"({'; '.join(a['dropped'][:3])})" if a.get("dropped") else ""))
             for tid in a.get("new_test_ids", []):
                 t = tests.get(tid)
                 if t is not None:
@@ -684,7 +699,8 @@ def history_markdown(state: RunState, code: bool = False) -> list[str]:
         out += ["### Result", "", f"- Stopped after round {comp['stop']['after_round']}: {comp['stop']['detail']}"]
     w = comp.get("winner")
     if w:
-        out += [f"- **Winner: {w['version']}** ({w['agent']}), selected by {w['selected_by']}: {w['reason']}", "",
+        title = f"**Tie: {', '.join(w['tie'])}**" if w.get("tie") else f"**Winner: {w['version']}** ({w['agent']})"
+        out += [f"- {title}, selected by {w['selected_by']}: {w['reason']}", "",
                 "| rank | agent | version | trusted ok | mandatory passed | failed | clusters | regressions |",
                 "|---|---|---|---|---|---|---|---|"]
         for i, row in enumerate(w["ranking"], 1):

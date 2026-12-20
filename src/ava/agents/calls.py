@@ -52,16 +52,19 @@ async def blackbox(llm: LLM, agent: str, spec: TaskSpec, iteration: int,
                             meta={"spec_version": spec.version, **(meta or {})}, **_lim(limits))
     if out is None:
         return [], False
-    return [P.to_testcase(t, agent, Phase.BLACKBOX, None, spec.version, iteration) for t in out.tests[:n]], True
+    exc = P.spec_exception(spec)
+    return [P.to_testcase(t, agent, Phase.BLACKBOX, None, spec.version, iteration, exc)
+            for t in out.tests[:n]], True
 
 
 async def attack(llm: LLM, agent: str, spec: TaskSpec, targets: list[Candidate], phase: Phase, iteration: int,
                  stage: str = "attack", hunt: bool = False,
                  neutral: bool = False, limits: Optional[StageLimits] = None,
-                 failure: Optional[list[str]] = None) -> tuple[list[TestCase], dict[str, str], bool]:
+                 failure: Optional[list[str]] = None, dropped: Optional[list[str]] = None
+                 ) -> tuple[list[TestCase], dict[str, str], bool]:
     """Targeted tests against anonymized candidates. Returns (tests, label->candidate id, ok).
     ``limits`` (competitions): max_tests / max_tokens / effort, and a focused prompt. ``failure`` receives why the
-    call failed, if it did."""
+    call failed, if it did; ``dropped`` receives the reply's unusable tests (the usable ones are kept)."""
     role = _role(llm, agent, neutral)
     names = labels(len(targets))
     mapping = dict(zip(names, (c.id for c in targets), strict=True))
@@ -76,7 +79,10 @@ async def attack(llm: LLM, agent: str, spec: TaskSpec, targets: list[Candidate],
         if failure is not None:
             failure.append(usage.failure)
         return [], mapping, False
-    tests = [P.to_testcase(t, agent, phase, mapping.get(t.target.strip()), spec.version, iteration)
+    if dropped is not None:
+        dropped.extend(out.dropped)
+    exc = P.spec_exception(spec)
+    tests = [P.to_testcase(t, agent, phase, mapping.get(t.target.strip()), spec.version, iteration, exc)
              for t in out.tests[:n]]
     return tests, mapping, True
 

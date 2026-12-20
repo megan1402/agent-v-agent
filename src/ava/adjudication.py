@@ -11,6 +11,7 @@ Validity is never decided by majority vote of the candidates.
 from __future__ import annotations
 
 import ast
+import asyncio
 import copy
 import inspect
 import json
@@ -241,15 +242,35 @@ async def llm_adjudicate(llm: LLM, spec: TaskSpec, tests: list[TestCase], batch_
     order = list(tests)
     random.Random(seed).shuffle(order)
     model = llm.cfg.adjudicator.model
-    out: dict[str, Adjudication] = {}
+    out_model = P.GroundedAdjudicateOut if grounded else P.AdjudicateOut
+    sys_p = system_prompt("adjudicator")
+    batches = []
     for start in range(0, len(order), batch_size):
         batch = order[start:start + batch_size]
         labels = {f"T{i + 1}": t for i, t in enumerate(batch)}
         items = [_item(lbl, t) for lbl, t in labels.items()]
-        res, call_usage = await llm.call("adjudicator", "adjudicate", system_prompt("adjudicator"),
-                                P.adjudicate_prompt(spec, items, grounded),
-                                P.GroundedAdjudicateOut if grounded else P.AdjudicateOut,
-                                meta={"spec_version": spec.version, "items": items})
+        batches.append((batch, labels, items, P.adjudicate_prompt(spec, items, grounded)))
+
+    def one(b: tuple) -> Any:
+        return llm.call("adjudicator", "adjudicate", sys_p, b[3], out_model,
+                        meta={"spec_version": spec.version, "items": b[2]})
+
+    # Batches are independent: run them concurrently (bounded by run.concurrency) when the budget can hold them
+    # all at once; otherwise one by one, as before. Results are merged in batch order either way.
+    costs = [llm.worst_case_usd("adjudicator", sys_p, b[3], out_model) for b in batches]
+    if len(batches) > 1 and llm.affords_parallel(costs):
+        tasks = [asyncio.ensure_future(one(b)) for b in batches]
+        try:
+            replies = list(await asyncio.gather(*tasks))
+        except BaseException:  # no orphaned call keeps spending after another one failed (e.g. budget)
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            raise
+    else:
+        replies = [await one(b) for b in batches]
+    out: dict[str, Adjudication] = {}
+    for (batch, labels, _items, _prompt), (res, call_usage) in zip(batches, replies, strict=True):
         if res is None:
             for t in batch:
                 if missing is not None:

@@ -16,9 +16,11 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest", "pytest-asyncio", "hypothesis"]
+mcp = ["mcp>=2.4,<3"]  # only for ava.mcp_server (see DECISIONS.md)
 
 [project.scripts]
 ava = "ava.cli:app"
+ava-mcp = "ava.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

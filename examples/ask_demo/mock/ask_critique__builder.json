@@ -1,0 +1,13 @@
+{
+ "response": {
+  "critiques": [
+   {
+    "target": "Response A",
+    "severity": "major",
+    "issue": "The fix holds one global lock during the slow network call.",
+    "evidence": "`with _lock:` wraps `fetch_user(uid)`, so every thread waits for every other user's fetch; the request says different users must still be fetched in parallel.",
+    "suggestion": "Do not hold a global lock while fetching; use one lock per uid (or a future per uid)."
+   }
+  ]
+ }
+}

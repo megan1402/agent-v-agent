@@ -45,6 +45,10 @@ class RunStore:
             root = base.with_name(f"{base.name}_{n}")
             n += 1
         root.mkdir(parents=True)
+        # Job manager hook (ava.jobs): a background run reports its id as soon as its folder exists.
+        id_file = os.environ.get("AVA_RUN_ID_FILE")
+        if id_file:
+            atomic_write(Path(id_file), root.name)
         return cls(root)
 
     @classmethod

@@ -1,0 +1,11 @@
+{
+ "response": {
+  "answer": "No. `if uid not in _cache` and the assignment are two steps: two threads can both miss and both call `fetch_user(uid)`. Fix: guard the cache with a lock.\n\n```python\n# users.py\nimport threading\n\n_cache = {}\n_lock = threading.Lock()\n\n\ndef get_user(uid):\n    with _lock:\n        if uid not in _cache:\n            _cache[uid] = fetch_user(uid)\n        return _cache[uid]\n```",
+  "key_points": [
+   "check-then-act race",
+   "duplicate fetches"
+  ],
+  "assumptions": [],
+  "confidence": "medium"
+ }
+}

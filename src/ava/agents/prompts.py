@@ -9,7 +9,7 @@ from __future__ import annotations
 import json
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PrivateAttr, ValidationError, model_validator
 
 from ava.models import (CheckerOracle, ExactOracle, Phase, ProbeOracle, PropertyOracle, RaisesOracle, TaskSpec,
                         TestCase, TestInput, TestStatus)
@@ -26,21 +26,51 @@ class SolveOut(BaseModel):
 
 
 class GenTest(BaseModel):
+    # The schema sent to models still requires every field (strict_schema drops defaults). The defaults only let a
+    # reply that left out fields which may legitimately be empty still be used (a real Gemini reply omitted
+    # property_name/property_param on one test, and the whole reply, good tests included, was thrown away).
     args_json: str
-    kwargs_json: str
+    kwargs_json: str = ""
     oracle_kind: Literal["exact", "raises", "property", "checker", "probe"]
-    expected_json: str
-    exception: str
-    property_name: str
-    property_param: str
-    target: str
-    rationale: str
-    spec_reference: str
+    expected_json: str = ""
+    exception: str = ""
+    property_name: str = ""
+    property_param: str = ""
+    target: str = ""
+    rationale: str = ""
+    spec_reference: str = ""
 
 
 class TestsOut(BaseModel):
+    """Generated tests. One unusable test no longer discards the others: invalid items are dropped and listed in
+    ``dropped`` (recorded with the call); only a reply with no usable test at all is invalid (and retried)."""
+
     __test__ = False
     tests: list[GenTest]
+    _dropped: list[str] = PrivateAttr(default_factory=list)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def _keep_valid_items(cls, data: Any, handler: Any) -> "TestsOut":
+        dropped: list[str] = []
+        if isinstance(data, dict) and isinstance(data.get("tests"), list) and data["tests"]:
+            keep = []
+            for i, item in enumerate(data["tests"], 1):
+                try:
+                    GenTest.model_validate(item)
+                    keep.append(item)
+                except ValidationError as e:
+                    errs = "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}" for x in e.errors()[:3])
+                    dropped.append(f"test {i}: {errs}"[:300])
+            if keep:
+                data = {**data, "tests": keep}
+        out = handler(data)
+        out._dropped = dropped if out.tests else []
+        return out
+
+    @property
+    def dropped(self) -> list[str]:
+        return list(self._dropped)
 
 
 class Verdict(BaseModel):
@@ -146,6 +176,12 @@ def _loads(text: str, default: Any) -> Any:
     return default if text == "" else json.loads(text)
 
 
+def spec_exception(spec: TaskSpec) -> Optional[str]:
+    """The one exception type the specification's trusted tests expect, if they expect exactly one (else None)."""
+    names = {t.oracle.exception for t in spec.trusted_tests if isinstance(t.oracle, RaisesOracle)}
+    return names.pop() if len(names) == 1 else None
+
+
 def build_oracle(kind: str, expected_json: str, exception: str, prop: str, param: str) -> Any:
     """Build an oracle from LLM fields. Raises ValueError on malformed content."""
     if kind == "exact":
@@ -166,10 +202,19 @@ def build_oracle(kind: str, expected_json: str, exception: str, prop: str, param
 
 
 def to_testcase(gt: GenTest, author: str, phase: Phase, target: str | None, spec_version: int,
-                iteration: int) -> TestCase:
-    """Convert one generated test. Malformed tests are kept, marked for deterministic rejection."""
+                iteration: int, default_exception: Optional[str] = None) -> TestCase:
+    """Convert one generated test. Malformed tests are kept, marked for deterministic rejection.
+    ``default_exception``: for a "raises" test whose exception name was left blank, the one exception type the
+    spec's trusted tests expect (see ``spec_exception``); the substitution is flagged on the test."""
     meta = dict(author=author, phase=phase, target_candidate=target, rationale=gt.rationale,
                 spec_reference=gt.spec_reference, spec_version=spec_version, created_iteration=iteration)
+    flags: list[str] = []
+    if gt.oracle_kind == "raises" and not gt.exception.strip() and default_exception:
+        gt = gt.model_copy(update={"exception": default_exception})
+        flags.append(f"exception name was blank: used {default_exception}, the only exception the spec's "
+                     "trusted tests expect")
+    if flags:
+        meta["flags"] = flags
     try:
         args = _loads(gt.args_json, [])
         kwargs = _loads(gt.kwargs_json, {})
@@ -179,8 +224,9 @@ def to_testcase(gt: GenTest, author: str, phase: Phase, target: str | None, spec
         return TestCase(input=TestInput(args=args, kwargs=kwargs), oracle=oracle, **meta)
     except (ValueError, TypeError) as e:  # pydantic ValidationError is a ValueError
         raw = {"__malformed__": gt.model_dump()}
+        flags = [*meta.pop("flags", []), f"malformed: {str(e)[:200]}"]  # type: ignore[misc]
         return TestCase(input=TestInput(args=[raw]), oracle=ProbeOracle(), status=TestStatus.PENDING,
-                        flags=[f"malformed: {str(e)[:200]}"], **meta)
+                        flags=flags, **meta)
 
 
 # --------------------------------------------------------------------------- rendering

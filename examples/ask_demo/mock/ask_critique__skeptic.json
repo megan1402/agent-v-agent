@@ -1,0 +1,20 @@
+{
+ "response": {
+  "critiques": [
+   {
+    "target": "Response A",
+    "severity": "critical",
+    "issue": "The GIL does not make check-then-act atomic.",
+    "evidence": "`uid not in _cache` and `_cache[uid] = ...` are separate operations; a thread switch between them lets two threads fetch the same user, so the answer 'thread-safe, no change needed' is wrong.",
+    "suggestion": "Make the miss-and-fetch for one uid happen once, e.g. with a per-uid lock."
+   },
+   {
+    "target": "Response A",
+    "severity": "minor",
+    "issue": "Claims CPython-only safety without saying so in the conclusion.",
+    "evidence": "The assumption 'CPython' is listed but the answer says 'thread-safe' unconditionally.",
+    "suggestion": "State the interpreter assumption in the answer."
+   }
+  ]
+ }
+}

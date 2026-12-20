@@ -6,6 +6,7 @@ Exit codes: 0 DONE, 1 DONE_WITH_FAILURES, 2 FAILED / refused / bad config, 3 AWA
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import os
 from pathlib import Path
@@ -19,10 +20,10 @@ from ava import findings as F
 from ava.config import AppConfig, ConfigError, apply_mock, load_config, run_roles, validate_for_real_run
 from ava.execution import REFUSAL, DockerUnavailable, Runner, docker_available, select_runner
 from ava.execution.local_runner import WARNING
-from ava.build import BuildError, new_build_state
+from ava.build import MAX_REQUEST_CHARS, BuildError, new_build_state, spec_from_request
 from ava.compete import apply_model_overrides, history_markdown, new_compete_state
 from ava.hunt import new_hunt_state
-from ava.models import RunState, RunStateName as S
+from ava.models import RunState, RunStateName as S, TaskSpec
 from ava.stages import FatalRunError
 from ava.orchestrator import Orchestrator, new_state
 from ava.providers import build_providers
@@ -208,7 +209,12 @@ def run(task_dir: Path, mock: bool = typer.Option(False, "--mock", help="determi
 
 
 @app.command()
-def compete(task_dir: Path,
+def compete(task_dir: Optional[Path] = typer.Argument(None, help="task folder with task.toml (or use --request)"),
+            request: Optional[str] = typer.Option(None, "--request", help="the requirements in plain words "
+                                                  "(instead of a task folder; >>> examples become trusted tests)"),
+            request_file: Optional[Path] = typer.Option(None, "--request-file", help="read --request from a file"),
+            signature: Optional[str] = typer.Option(None, "--signature", help="with --request: the exact header, "
+                                                    "e.g. 'def f(s: str) -> int'"),
             rounds: Optional[int] = typer.Option(None, "--rounds", help="attack rounds (default: ava.toml)"),
             patience: Optional[int] = typer.Option(None, "--patience", help="stop after N revision phases "
                                                    "that fixed nothing"),
@@ -237,10 +243,7 @@ def compete(task_dir: Path,
         _fail("--rounds and --patience must be between 1 and 10")
     if mock and same_model and not same_model.startswith("mock:"):
         _fail("--mock never calls a real model; use --same-model mock:mock (or drop --mock)")
-    try:
-        spec = load_task(task_dir)
-    except TaskError as e:
-        _fail(str(e))
+    spec, task_dir = _compete_spec(task_dir, request, request_file, signature)
     names = _agent_names(cfg, agents, 2)
     store = RunStore.create(cfg.runs_dir, spec.task_id)
     try:
@@ -259,6 +262,117 @@ def compete(task_dir: Path,
                   + ", ".join(f"{a}={m}" for a, m in c["models"].items()) + f"; up to {comp.max_rounds} rounds, "
                   f"regression policy {comp.regression_policy}, at most ${cfg.max_cost_usd:.2f} in total)")
     _drive(state, store, cfg)
+
+
+def _compete_spec(task_dir: Optional[Path], request: Optional[str], request_file: Optional[Path],
+                  signature: Optional[str]) -> tuple[TaskSpec, Path]:
+    """A competition's spec: a task folder, or a plain request with the function's exact signature (the request is
+    the specification, verbatim, as in ``ava build``; no interface draft call)."""
+    if request_file is not None:
+        if request is not None:
+            _fail("give --request or --request-file, not both")
+        try:
+            request = request_file.read_text()
+        except (OSError, UnicodeDecodeError) as e:
+            _fail(str(e))
+    if (task_dir is None) == (request is None):
+        _fail("give either a task folder or --request with --signature")
+    if task_dir is not None:
+        if signature:
+            _fail("--signature only goes with --request")
+        try:
+            return load_task(task_dir), task_dir
+        except TaskError as e:
+            _fail(str(e))
+    if not signature:
+        _fail("--request needs --signature, e.g. --signature 'def parse(s: str) -> int'")
+    try:
+        name = ast.parse(signature.strip().rstrip(":") + ":\n    pass\n").body[0].name  # type: ignore[attr-defined]
+        spec, _skipped = spec_from_request(request.strip(), name, signature)  # type: ignore[union-attr]
+    except (SyntaxError, IndexError, AttributeError, BuildError) as e:
+        _fail(f"unusable --signature {signature!r}: {e}")
+    if not spec.description.strip() or len(request or "") > MAX_REQUEST_CHARS:  # type: ignore[union-attr]
+        _fail(f"the request must be non-empty and at most {MAX_REQUEST_CHARS} characters")
+    return spec, Path.cwd()
+
+
+@app.command()
+def ask(request: Optional[str] = typer.Argument(None, help="the request, in plain words"),
+        request_file: Optional[Path] = typer.Option(None, "--from", "-r", help="read the request from a file"),
+        context_file: list[Path] = typer.Option([], "--context-file", "-c", help="text given to every model with "
+                                                "the request (code, files, notes); repeatable"),
+        agents: Optional[str] = typer.Option(None, "--agents", help="comma list of models (agents in ava.toml)"),
+        rounds: int = typer.Option(1, "--rounds", help="critique-and-revise rounds (0-3)"),
+        budget: Optional[float] = typer.Option(None, "--budget", help="max cost in USD for the whole answer"),
+        estimate: bool = typer.Option(False, "--estimate", help="print the most it can cost, make no calls"),
+        mock: bool = typer.Option(False, "--mock", help="deterministic mock providers (free)"),
+        mock_dir: Optional[Path] = typer.Option(None, "--mock-dir", help="fixtures for --mock"),
+        ) -> None:
+    """Multi-model answer: independent answers, anonymous cross-critique, self-revision, synthesis by a judge.
+    For requests that cannot be verified by running code (nothing is executed)."""
+    from ava.ask import AskError, AskRun, answer_markdown, new_ask_state, worst_case_usd
+
+    if (request is None) == (request_file is None):
+        _fail("give the request either as text or with --from FILE (not both)")
+    try:
+        text = request if request is not None else request_file.read_text()  # type: ignore[union-attr]
+        context = "\n\n".join(f"### {p}\n{p.read_text()}" for p in context_file)
+    except (OSError, UnicodeDecodeError) as e:
+        _fail(str(e))
+    cfg = _config(mock, budget)
+    names = _agent_names(cfg, agents, 2)
+    try:
+        worst = worst_case_usd(cfg, names, rounds, text, context)
+    except AskError as e:
+        _fail(str(e))
+    if estimate:
+        console.print(f"at most ${worst:.4f} in total if every call uses its whole output limit (no retries); "
+                      f"budget ${cfg.max_cost_usd:.2f}. No calls made.")
+        raise typer.Exit(0)
+    if not mock:
+        try:
+            validate_for_real_run(cfg, run_roles(names, synthesizer=False))
+        except ConfigError as e:
+            _fail(str(e))
+    elif not (mock_dir and mock_dir.is_dir()):
+        _fail("--mock replays recorded answers and needs --mock-dir with fixtures (try --mock-dir "
+              "examples/ask_demo/mock)")
+    store = RunStore.create(cfg.runs_dir, "ask")
+    try:
+        state = new_ask_state(store.run_id, text, context, cfg, names, rounds,
+                              {"mock": mock, "worst_case_usd": round(worst, 6)})
+    except AskError as e:
+        _fail(str(e))
+    roles = run_roles(names, synthesizer=False)
+    providers = _providers(cfg, roles, mock_dir or Path.cwd())
+    runner = AskRun(state, store, cfg, providers, log=lambda msg: console.print(f"[dim]\\[ask][/] {escape(msg)}"))
+    runner.save()
+    console.print(f"ask {store.run_id} ({'mock' if mock else 'real'} providers: "
+                  + ", ".join(f"{a}={m}" for a, m in state["models"].items())
+                  + f"; {rounds} critique round(s), at most ${cfg.max_cost_usd:.2f} in total)")
+
+    async def go() -> str:
+        if not mock:  # one tiny call per model first: a broken key fails before any real spend
+            await asyncio.gather(*(runner.llm.validate_model(r) for r in dict.fromkeys(roles)))
+        return await runner.run()
+
+    try:
+        status = asyncio.run(go())
+    except KeyboardInterrupt:
+        state["status"], state["phase"] = "cancelled", "cancelled"
+        runner.save()
+        atomic_write(store.root / "answer.md", answer_markdown(state))
+        console.print(f"\n[yellow]Cancelled. Partial results: {store.root / 'answer.md'}[/]")
+        raise typer.Exit(130)
+    except ConfigError as e:
+        state["status"], state["phase"] = "failed", "finished"
+        state["incomplete"].append(str(e))
+        runner.save()
+        _fail(str(e))
+    console.rule("Answer")
+    console.print(escape((store.root / "answer.md").read_text()))
+    console.print(f"run folder: {store.root}")
+    raise typer.Exit({"done": 0, "done_with_failures": 1, "budget_stopped": 4}.get(status, 2))
 
 
 @app.command()
