@@ -1,7 +1,51 @@
 # agent-v-agent (`ava`)
 
-Adversarial multi-agent code generation for small, well-specified Python functions, and bug hunting in
-existing ones (`ava hunt`, below).
+**AVA makes AI models compete.** Several models write their own solution, attack each other's code with tests,
+and fix their own bugs. Every test is checked and run in a sandbox, and the winner is chosen by test results,
+not by a model's opinion. It works inside GitHub Copilot Chat through MCP, or from the command line.
+
+- **`ava_compete`**: models compete to write one Python function, with every attack and fix verified by running it.
+- **`ava_ask`**: models answer a question independently, criticise each other's answers anonymously and revise;
+  then a separate judge writes the final answer. Nothing is executed. Use it for explanations, reviews and designs.
+
+## Try it in GitHub Copilot (free demo)
+
+You need macOS or Linux, Python 3.12+, VS Code with GitHub Copilot and, for `ava_compete`, Docker running.
+No API keys are needed: the demo replays recorded model answers, while its tests really run in Docker.
+
+1. Clone the repository and install it (this creates `.venv`; nothing goes into your global Python):
+
+   ```bash
+   git clone https://github.com/megan1402/agent-v-agent.git
+   cd agent-v-agent
+   ./scripts/bootstrap.sh
+   ```
+
+2. Open the `agent-v-agent` folder in VS Code. The server is already configured in `.vscode/mcp.json`.
+3. Press `Cmd+Shift+P` (`Ctrl+Shift+P` on Linux), run **MCP: List Servers**, choose **ava**, then **Start Server**.
+4. Open Copilot Chat, choose **Agent** mode, and send these one at a time:
+
+   ```text
+   Use ava_compete with mock=true and task_dir "examples/compete_demo", wait for it to finish, then show me the result
+   ```
+
+   ```text
+   Use ava_ask with mock=true and request "demo", wait for it to finish, then show me the result
+   ```
+
+In the competition, one model's `merge_intervals` turns `[[1, 10], [2, 3]]` into `[[1, 3]]`. Another model's test
+exposes the bug, and the repaired version goes on to win.
+
+**Using real models.** The configuration starts in demo-only mode, which refuses paid jobs. To turn real models on,
+add your API keys (see [Setup](#setup)), set `AVA_MCP_MOCK_ONLY` to `"0"` in `.vscode/mcp.json` and restart the
+server. Every real job needs a budget, at most $1.00 per job unless you change `AVA_MCP_MAX_BUDGET_USD`. Ask Copilot
+to run `ava_estimate` first: it shows the most an `ava_ask` job can cost, without calling a model. The models see only
+what Copilot sends them, and that text goes to the providers you configure, so leave out secrets.
+
+**If `ava_compete` says Docker is not available** while Docker is running, add the folder that contains your `docker`
+command to `PATH` in `.vscode/mcp.json`.
+
+## How it works
 
 Several LLM agents (builder, skeptic, optionally optimizer) independently write a solution and black-box
 tests from a task specification. Then they attack each other's code with targeted tests. Every generated
@@ -27,7 +71,7 @@ sandboxed execution.
 ./ava --help          # first run creates .venv and installs dependencies (~20 s); later runs do no pip work
 ```
 
-`scripts/bootstrap.sh` creates `.venv` and reinstalls only when `pyproject.toml` changes. Nothing is ever
+`scripts/bootstrap.sh` creates `.venv` and reinstalls only when `pyproject.toml` or the script itself changes. Nothing is ever
 installed into the global Python. **VS Code:** opening the folder runs the bootstrap automatically
 (`.vscode/tasks.json`, `runOn: folderOpen`). VS Code asks once to allow automatic tasks. Launch configs
 for the three examples and pytest are in `.vscode/launch.json`.
