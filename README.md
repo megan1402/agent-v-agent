@@ -52,6 +52,11 @@ override keeps the role's provider.
 ## Commands
 
 ```bash
+./ava compete examples/compete_demo --mock --unsafe-local --agents builder,skeptic,optimizer  # free demo
+./ava compete <task> --rounds 3 --regression-policy reject --same-model deepseek:deepseek-flash
+./ava history <run-id> [--code]                        # a competition round by round, with diffs
+./ava build "parse durations like 1h30m into seconds" -o durations.py   # build from a plain request
+./ava build --from request.md -o src/durations.py      # request in a file; >>> examples become trusted tests
 ./ava run examples/parse_duration                      # real API, Docker sandbox, may pause with questions
 ./ava run examples/parse_duration --mock --unsafe-local --non-interactive   # offline demo, no sandbox
 ./ava run <task> --agents builder,skeptic,optimizer --budget 1.50
@@ -72,6 +77,53 @@ Each run writes `runs/<YYYYmmdd-HHMMSS>_<task>/`. It holds `state.json` (enough 
 response of every LLM call), `results.jsonl`, captured stdout/stderr and `report.md`.
 
 `--non-interactive` never pauses. Ambiguous tests are excluded and reported as unresolved.
+
+## Competition (ava compete)
+
+`./ava compete <task>` is the iterative adversarial competition (PLAN.md §3). Each agent writes its own
+implementation and black-box tests; then, every round, each agent attacks the others' **current** versions,
+the attacks are validated (input validator, blinded adjudicator, cross-checks) and executed in the sandbox,
+and each agent revises **its own** code from the verified failures against it. The next round attacks the
+revised versions. All versions are kept; every accepted test stays in the suite.
+
+- `--rounds N` attack rounds (default 3), `--patience N`, `--regression-policy reject|accept` (may a revision
+  break a test its previous version passed?), `--budget` (split equally between competitors, with a share for
+  adjudication), `--same-model provider:model` for a homogeneous competition (otherwise each agent uses its
+  configured model). Defaults live in `[competition]` in `ava.toml`.
+- Every competitor gets the same neutral prompt and the same `max_tokens`; when revising it sees only its own
+  code and the verified failures (input, expected, observed, requirement), never who found them.
+- The winner is ranked on execution results only (trusted tests, accepted tests passed, failure clusters,
+  regressions, then a seeded tie-break). "Converged" means no verified failure remains: evidence, not proof.
+- `./ava history <run-id> [--code]` shows each round: attacks (new / already known / rejected and why),
+  verified failures with observed output, revisions (adopted or rejected and why, with diffs), usage
+  (calls, tokens, cost, test runs, time) and the winner's ranking table. It is also in `report.md`.
+- Ambiguous tests are excluded (competitions never pause for questions yet).
+
+The free demo (`examples/compete_demo`, mock models) plays a full scenario: three different buggy
+implementations, a genuine bug found in each, a revision rejected for breaking passing tests, revisions that
+introduce new bugs which later attacks find, and a winner chosen on verified results.
+
+## Build from a plain request
+
+`./ava build "..."` (or `--from request.md`) builds one function from what you write, with no task file:
+
+1. One agent drafts the **interface**: function name, signature with types, and input/output notes. It
+   is printed and labelled in the spec as AVA's choice. Your request stays the actual specification,
+   word for word, and `>>>` examples in it become trusted tests. Use `--function name` to fix the name,
+   or `--signature 'def f(s: str) -> int'` to skip the draft.
+2. Then the normal adversarial pipeline runs: competing solutions, black-box tests, attacks, adjudication
+   against your request, sandboxed execution, repair and synthesis. Points your request leaves open
+   become **questions for you** (answer, then `./ava resume <run-id>`), or with `--non-interactive` they
+   are excluded.
+3. The best code is always saved as `solution.py` in the run folder. `-o path.py` also writes it into
+   your project, but **only if it passed every mandatory test**, and never over an existing file unless you
+   pass `--force`.
+
+Inputs that do not match the drafted parameter types (e.g. `None` for `s: str`) are outside the spec, so no
+test can demand particular behaviour for them. Builds are limited to one standard-library function for now;
+classes, several functions and editing existing files are planned (PLAN.md G1 and I).
+
+Offline demo: `./ava build --from examples/plain_request/request.md --mock --mock-dir examples/parse_duration/mock -o /tmp/d.py`
 
 ## Bug hunt: review existing code
 
@@ -224,7 +276,13 @@ Proof run with mocks (3 tasks have fixtures in `bench/mock/`):
 
 ```bash
 ./ava bench all --tasks 30 --repeats 3 --confirm-spend
+./ava bench B1,C2 --tasks 5 --repeats 1 --budget 0.25 --max-total 0.75 --confirm-spend   # small, hard $0.75 limit
 ```
+
+`--budget` caps each run; `--max-total` is a hard limit for the whole benchmark: a run starts only if its
+cap still fits in what is left, so the total cannot exceed it (in price-table terms). If the limit is
+reached, the remaining runs are skipped and `summary.md` says so. A per-run cap smaller than the most a
+single call can cost is refused, because such runs could not do anything.
 
 That's 8 configurations × 3 repeats × 30 tasks = 720 runs, each capped at `max_cost_usd`; the command
 prints the worst case and refuses without `--confirm-spend`. Output: `bench/results/<timestamp>/` with

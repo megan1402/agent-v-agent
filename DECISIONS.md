@@ -67,6 +67,25 @@
 - **Requirement sources**: the hunt spec is built from labelled `RequirementSource`s (`docstring`, `notes`
   today; `--spec` is repeatable); `>>>` examples in any source become trusted tests, deduplicated by id;
   provenance (kind, label, size, sha256) goes into `findings.json`. Unknown kinds are refused.
+- **`ava build` (plain request)**: the request is the spec, verbatim (a `prompt` requirement source; its
+  `>>>` examples are trusted tests). Only the interface is drafted by an LLM (first configured agent, one
+  call at INTAKE, after the model checks; validated schema so a bad draft gets one retry, then the run fails
+  before any other spend). The draft is labelled in the spec as AVA's choice. The workflow is the
+  unchanged adversarial pipeline (`mode["build"]` marks it; a separate workflow name would have made the
+  benchmark code treat it as a baseline). Not an extra state: drafting is part of INTAKE, so the
+  transition table and resume are untouched; the interface is drafted once and survives a resume.
+- **Drafted parameter types are the input domain** (`TaskSpec.enforce_param_types`, set only for builds):
+  a test whose argument does not fit its annotation is rejected deterministically. Found with the mock
+  build: without a hand-written `input_validator`, a `parse_duration(None)` test was accepted and decided
+  between candidates. Off by default, so benchmark tasks keep their semantics.
+- **Build output**: always `solution.py` in the run folder; `--output` only on DONE (every mandatory test
+  passed) and never over a file that existed at the start (refused up front) or appeared meanwhile,
+  unless `--force`.
+- **Benchmark total limit** (`ava bench --max-total`, 2026-12-18, after you stopped a run whose worst case
+  was $7.50): runs are sequential and a run never commits more than its cap (settled spend + calls in
+  flight), so starting a run only when `spent + cap <= limit` makes the limit hard. Skipped runs are
+  reported in `summary.md`. A cap smaller than one call's worst case (max_tokens x output price) is
+  refused up front; with mock prices this caught a $0.05 cap that made every run end before its first call.
 - **`config.run_roles`** is the one place that lists the roles a run calls (agents from config + the service
   roles); the bench runner keeps its own list (experiment code left untouched).
 - **Flakiness check**: each failing mandatory test is re-run once on the target in a fresh sandbox; a
@@ -95,3 +114,77 @@
 ## Log
 - P0: setuptools build backend (no extra tool), editable install with `[dev]` extras.
 - P9 (2026-12-17): bug-hunt mode; mock-only development, no paid calls, nothing committed.
+- Phase 1 (2026-12-18): iterative competition (`ava compete`), mock models only, nothing committed, no paid calls.
+
+## Competition (Phase 1, 2026-12-18)
+- **New module `compete.py`, not `workflows.py`/`stages_loop.py`.** `CompeteStages` sits in the stage chain
+  between `WorkflowStages` and `HuntStages` and handles only `workflow == "compete"`, so every other workflow
+  runs unchanged code. One transition added: `EVALUATE -> ATTACK`. REVISE reuses `REPAIR_CANDIDATES`.
+- **The competition ends after an attack round**, so every final version has been attacked at least once.
+  `max_rounds` counts attack rounds; a revision phase sits between consecutive rounds.
+- **Only active versions are executed** (`cand_ids()` = current versions + revisions awaiting their
+  regression decision). Older versions keep their recorded results and are never re-run on later tests.
+- **Regression = fails an accepted test its parent passed**, decided right after the revision runs, before
+  the next attack. `reject` (default) keeps the parent current and tells the owner next time; `accept` adopts
+  it. Either way it counts as one regression in the winner ranking.
+- **Stop rules:** converged (no verified failure against any current version), stalled (no revision adopted
+  and no new verified failure), no progress (`patience` revision phases without an adopted fix; default 2,
+  so one quiet phase is tolerated), max rounds, and two affordability checks before each new round (every
+  agent's worst-case turn must fit its equal share, and the run must afford all turns plus adjudication).
+  Stopping for everyone avoids giving some agents a turn the others cannot have.
+- **Equal shares are hard caps in `Budget.reserve`** (`agent_caps_usd`, default 70% of the run budget split
+  equally; the rest covers adjudication). Equal `max_tokens` = the smallest configured among the competitors.
+- **Model settings are stored in the run** (`mode.model_overrides`) and reapplied on resume, so a resumed
+  homogeneous run does not silently fall back to per-agent models.
+- **Neutral role `competitor`**: one system prompt for all competitors; role flavours are off in competitions.
+- **Revision prompt** shows at most 15 verified failures (args, expected, observed, the requirement quoted by
+  the validated test) and, after a rejected revision, the tests it broke. It never contains other agents'
+  code, test authors, targets or rationales (tested).
+- **Competitions run non-interactively** in Phase 1: ambiguous tests are excluded, never asked, because a spec
+  revision mid-competition would need its own fairness rules.
+- **Sandbox time** is measured as wall time around each execution batch, because per-test `duration_ms`
+  measures only the call inside the child process.
+
+## Reliability after the first real smoke run (2026-12-18)
+
+Run 20261218-180523_semver_compare ($0.12) showed three mechanism faults; all are now reproduced by mock tests
+(tests/test_p12_reliability.py). No new dependencies.
+
+- **Rate limits**: 429/503/5xx are retried up to `max_retries` (default 4) per provider, waiting what the provider
+  asks (Retry-After header or "try again in 16.0575s"), else 2, 4, 8, 16s; no single wait exceeds
+  `max_retry_wait_s` (60s), and a longer requested wait fails the call at once. A 429/503 is treated as not billed;
+  a connection error, other 5xx or unreadable reply has unknown billing and is charged at its worst case
+  (`unconfirmed_usd`), which counts against every limit.
+- **No verdict is not ambiguity**: a test whose adjudication call failed (or that the reply left out) is UNRESOLVED
+  with `unresolved_reason` "no verdict: ...", and in a competition it is sent to the adjudicator once more. Every
+  unresolved test records a reason.
+- **Incomplete rounds**: a round with a failed attack (or solve/black-box) call or tests without a verdict can never
+  count as converged or stalled; a revision phase with failed calls never counts as "no improvement". A round with
+  no usable attack evidence stops the run as `infrastructure`, which is reported as not convergence.
+- **Attack cost, not more tokens**: in the smoke run ~87% of a successful attack's output was reasoning (8,064 of
+  9,244 tokens for 10 tests). Attacks now have their own limits (`[competition.attack]`: max_tokens, effort,
+  max_tests; same for solve/blackbox/revise), set to 12,000 / low / 5, with a prompt that asks for the most likely
+  breaking inputs rather than exhaustive tracing. DeepSeek accepts `reasoning_effort` (none/low/high/max) and does not
+  support json_schema output, so structured outputs cannot reduce reasoning there. A truncated reply is retried once
+  asking for brevity at the same limit. Reasoning tokens are recorded when the API reports them.
+- **next_cron_time** replaces semver_compare (all three DeepSeek solutions were already correct: no revisions were
+  exercised). Its reference implementation and 155 hidden tests are in `examples/next_cron_time/hidden/`, never shown
+  to agents, and agree with an independently written brute-force oracle on 5,155 cases.
+  `scripts/score_hidden.py` scores every version of a run on them afterwards ($0, diagnostic only).
+- **Model cost vs bill** (2026-12-18): `usage_reported_usd` stays the model cost at list price for every call; it is
+  what budgets, equal shares and benchmark comparisons use. New `billed_usd` is the estimated money charged:
+  the same for paid providers, $0 for a provider marked `free_tier = true` (to be set only after checking the key's
+  project tier in AI Studio). A free tier therefore never makes a configuration look cheaper in comparisons.
+- **Unreported output is charged**: tokens in `total_tokens` but not in `completion_tokens` count as output, and a
+  reply stopped by `max_tokens` is charged the whole limit if it reports less (a real Gemini reply hit the 12,000
+  limit while reporting 477 tokens). The provider's raw usage object is kept in each prompt record.
+
+## MCP dependency (2026-12-19)
+
+- **Added `mcp` (the official Model Context Protocol Python SDK) as an optional dependency (`pip install -e
+  .[mcp]`).** Reason: the owner's chosen path is to use AVA inside GitHub Copilot Chat through MCP. The protocol
+  has several revisions (2024-11-05 … 2026-07-28) and VS Code negotiates the version at startup; hand-writing the
+  JSON-RPC layer would mean tracking those revisions ourselves. The official SDK does that, and nothing else in
+  AVA imports it: only `ava.mcp_server`. The core engine keeps its four runtime dependencies.
+- The MCP server never offers the unsafe local runner (a model chooses tool arguments; the sandbox decision stays
+  with the person). Paid jobs need an explicit budget, capped by `AVA_MCP_MAX_BUDGET_USD` (default $1.00).
