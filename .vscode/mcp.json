@@ -1,0 +1,14 @@
+{
+  "servers": {
+    "ava": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/.venv/bin/python",
+      "args": ["-m", "ava.mcp_server"],
+      "cwd": "${workspaceFolder}",
+      "env": {
+        "AVA_MCP_MOCK_ONLY": "1",
+        "PATH": "${userHome}/.docker/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+      }
+    }
+  }
+}
