@@ -11,7 +11,9 @@ not by a model's opinion. It works inside GitHub Copilot Chat through MCP, or fr
 ## Try it in GitHub Copilot (free demo)
 
 You need macOS or Linux, Python 3.12+, VS Code with GitHub Copilot and, for `ava_compete`, Docker running.
-No API keys are needed: the demo replays recorded model answers, while its tests really run in Docker.
+
+**The free demo needs no API keys:** it replays recorded model answers, while its tests really run in Docker. To ask your
+own questions with real models, you need your own API keys (see "Using real models" below).
 
 1. Clone the repository and install it (this creates `.venv`; nothing goes into your global Python):
 
