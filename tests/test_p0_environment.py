@@ -1,6 +1,7 @@
 """Phase 0: environment and skeleton behave as specified."""
 
 import json
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -16,6 +17,34 @@ def test_bootstrap_second_run_is_fast_and_does_no_pip_work() -> None:
     assert elapsed < 2.0
     assert "up to date" in proc.stderr
     assert "pip" not in proc.stderr.lower() and "installing" not in proc.stderr.lower()
+
+
+def test_bootstrap_installs_the_mcp_extra_and_updates_older_environments(tmp_path: Path) -> None:
+    """Regression: only [dev] was installed, so the MCP server could not start on a fresh clone."""
+    (tmp_path / "scripts").mkdir()
+    shutil.copy(ROOT / "scripts/bootstrap.sh", tmp_path / "scripts/bootstrap.sh")
+    shutil.copy(ROOT / "pyproject.toml", tmp_path / "pyproject.toml")
+    python = tmp_path / ".venv/bin/python"  # a stand-in that records its arguments: no real install
+    python.parent.mkdir(parents=True)
+    calls = tmp_path / "calls.txt"
+    python.write_text(f'#!/bin/sh\necho "$@" >> "{calls}"\n')
+    python.chmod(0o755)
+
+    def bootstrap() -> None:
+        subprocess.run([str(tmp_path / "scripts/bootstrap.sh")], check=True, capture_output=True)
+
+    bootstrap()
+    installs = calls.read_text().splitlines()
+    assert len(installs) == 1 and installs[0].endswith("[dev,mcp]")
+    bootstrap()
+    assert len(calls.read_text().splitlines()) == 1  # nothing changed: no second install
+
+    # an environment set up by the old script has a hash of pyproject.toml only: it must be updated
+    old = subprocess.run(["shasum", "-a", "256", str(tmp_path / "pyproject.toml")], check=True,
+                         capture_output=True, text=True).stdout.split()[0]
+    (tmp_path / ".venv/.deps-hash").write_text(old + "\n")
+    bootstrap()
+    assert len(calls.read_text().splitlines()) == 2
 
 
 def test_wrapper_help_works() -> None:
