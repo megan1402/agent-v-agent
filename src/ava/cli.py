@@ -145,7 +145,6 @@ def _agent_names(cfg: AppConfig, agents: Optional[str], minimum: int) -> list[st
     for n in names:
         if n not in cfg.agents:
             _fail(f"unknown agent '{n}' (configured: {', '.join(cfg.agents)})")
-        cfg.agents[n].enabled = True
     if len(names) < minimum:
         _fail(f"at least {minimum} agent{'s are' if minimum > 1 else ' is'} needed")
     return names

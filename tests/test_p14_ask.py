@@ -18,7 +18,7 @@ from ava.ask import (JUDGE, PEER_SYSTEM, AnswerOut, AskError, AskRun, answer_mar
 from ava.providers.mock import MockProvider
 from ava.store import RunStore
 
-from helpers import EXAMPLES, cli, mock_config
+from helpers import EXAMPLES, cli, mock_config, stage_requests as reqs
 
 DEMO = EXAMPLES / "ask_demo"
 REQUEST = (DEMO / "request.md").read_text()
@@ -32,11 +32,6 @@ def start(tmp: Path, fixtures: Path = DEMO / "mock", rounds: int = 1, budget: fl
     state = new_ask_state(store.run_id, REQUEST, CONTEXT, cfg, list(agents), rounds, {"mock": True})
     provider = MockProvider(fixtures)
     return AskRun(state, store, cfg, {"mock": provider}), provider
-
-
-def reqs(provider: MockProvider, stage: str, agent: str | None = None) -> list:
-    return [r for r in provider.requests if r.meta.get("stage") == stage and (agent is None or
-                                                                            r.meta.get("agent") == agent)]
 
 
 @pytest.fixture(scope="module")

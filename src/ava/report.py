@@ -14,7 +14,7 @@ from rich.table import Table
 from ava import evaluation as E
 from ava.agents.prompts import oracle_text
 from ava.findings import TARGET_ID, classify, counts, markdown_section
-from ava.models import ExecStatus, RunState, RunStateName as S, TestCase, TestStatus, Trust
+from ava.models import RunState, RunStateName as S, TestCase, TestStatus, Trust
 
 COLORS = {"passed": "green", "wrong_output": "red", "unexpected_exception": "magenta", "timeout": "yellow",
           "resource_limit": "yellow", "infra_error": "bright_black"}
@@ -241,6 +241,3 @@ def markdown(state: RunState) -> str:
 def _or_none(items: list[str]) -> list[str]:
     return items or ["- none"]
 
-
-def status_color(status: ExecStatus) -> str:
-    return COLORS[status.value]

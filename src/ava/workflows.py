@@ -29,7 +29,6 @@ from ava.stages_loop import RunStages
 
 SINGLE_AGENT = {"single", "self_repair", "sample", "self_repair_budget"}
 BUDGETED = {"sample", "self_repair_budget", "multi_sample"}
-WORKFLOWS = SINGLE_AGENT | {"multi_select", "multi_sample", "adversarial"}
 MAX_ROUNDS = 40  # safety cap for the budget-controlled loops
 
 

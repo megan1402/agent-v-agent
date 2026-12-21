@@ -9,7 +9,7 @@ from ava.agents import prompts as P
 from ava.agents.roles import system_prompt
 from ava.config import StageLimits
 from ava.llm import LLM
-from ava.models import Candidate, Complexity, Phase, TaskSpec, TestCase, Usage
+from ava.models import Candidate, Complexity, Phase, TaskSpec, TestCase
 
 
 def labels(n: int) -> list[str]:
@@ -119,9 +119,3 @@ async def revise(llm: LLM, agent: str, spec: TaskSpec, cand: Candidate, failures
                      approach=cand.approach, assumptions=cand.assumptions, complexity=cand.complexity,
                      parent_ids=[cand.id], usage=usage, origin="revise", explanation=out.explanation), "revised"
 
-
-def total_usage(cands: list[Candidate]) -> Usage:
-    u = Usage()
-    for c in cands:
-        u.add(c.usage)
-    return u

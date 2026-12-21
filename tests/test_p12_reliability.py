@@ -26,7 +26,7 @@ from ava.models import BudgetState, RunStateName as S
 from ava.providers.mock import MockProvider
 from ava.stages import NO_VERDICT
 
-from helpers import EXAMPLES, mock_config, run, start_compete
+from helpers import EXAMPLES, mock_config, run, stage_requests, start_compete
 
 DEMO = EXAMPLES / "compete_demo"
 TRUNCATED = {"response": {"__truncated__": True}}
@@ -43,11 +43,6 @@ def demo_copy(tmp_path: Path, **fixtures: dict) -> Path:
 
 def comp(orch):
     return orch.state.mode["competition"]
-
-
-def stage_requests(provider, stage, agent=None):
-    return [r for r in provider.requests if r.meta.get("stage") == stage
-            and (agent is None or r.meta.get("agent") == agent)]
 
 
 def rate_limited_first_batch() -> dict:

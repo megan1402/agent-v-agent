@@ -47,7 +47,6 @@ class RoleConfig(BaseModel):
     provider: str = "anthropic"
     model: str = ""
     max_tokens: int = 8000
-    enabled: bool = True
     inference: dict[str, Any] = Field(default_factory=dict)
     capabilities: dict[str, Any] = Field(default_factory=dict)
 

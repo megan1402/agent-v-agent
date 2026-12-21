@@ -79,6 +79,12 @@ def cli(*args: str, runs_dir: Path, env: Optional[dict[str, str]] = None, timeou
                           cwd=ROOT, input=input_text)
 
 
+def stage_requests(provider: MockProvider, stage: str, agent: Optional[str] = None) -> list[Any]:
+    """The requests a mock provider received for one stage (and agent)."""
+    return [r for r in provider.requests if r.meta.get("stage") == stage
+            and (agent is None or r.meta.get("agent") == agent)]
+
+
 def find_tests(state: RunState, **attrs: Any) -> list[Any]:
     out = []
     for t in state.tests:
@@ -107,8 +113,6 @@ def start_compete(task_dir: Path, runs_dir: Path, cfg: Optional[AppConfig] = Non
     from ava.compete import new_compete_state
 
     cfg = cfg or mock_config()
-    for a in agents:
-        cfg.agents[a].enabled = True
     spec = load_task(task_dir)
     store = RunStore.create(runs_dir, spec.task_id)
     state = new_compete_state(store.run_id, spec, task_dir, cfg, list(agents),

@@ -47,8 +47,6 @@ def _providers(cfg: AppConfig, agents: list[str], task_mock_dir: Path) -> dict[s
 
 def _run_cfg(base: AppConfig, conf: BenchConfig, target: Optional[int]) -> AppConfig:
     cfg = copy.deepcopy(base)
-    for a in conf.agents:
-        cfg.agents[a].enabled = True
     if target:
         # hard cap: the +15% tolerance plus one worst-case reservation, so a reservation near the end of
         # the loop is not refused before the (actual-usage based) stopping rule applies
@@ -173,9 +171,6 @@ def bench_main(config: str, n_tasks: int, mock: bool, unsafe_local: bool, repeat
                               f"(${need:.2f} at its max_tokens), so no run could do anything; raise --budget")
         if not mock:
             roles = sorted({a for c in configs for a in c.agents} | {"adjudicator", "synthesizer"})
-            for a in roles:
-                if a in base.agents:
-                    base.agents[a].enabled = True
             validate_for_real_run(base, roles)
             runs = len(configs) * repeats * len(tasks)
             worst = runs * base.max_cost_usd if max_total_usd is None else min(runs * base.max_cost_usd,

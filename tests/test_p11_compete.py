@@ -17,7 +17,7 @@ from ava.models import BudgetState, Evaluation, RankingKey, RunStateName as S
 from ava.stages import FatalRunError
 from ava.tasks import load_task
 
-from helpers import EXAMPLES, cli, mock_config, run, start_compete
+from helpers import EXAMPLES, cli, mock_config, run, stage_requests as requests, start_compete
 
 DEMO = EXAMPLES / "compete_demo"
 
@@ -28,11 +28,6 @@ def comp_of(orch):
 
 def rnd(orch, n):
     return comp_of(orch)["rounds"][n - 1]
-
-
-def requests(provider, stage, agent=None):
-    return [r for r in provider.requests if r.meta.get("stage") == stage
-            and (agent is None or r.meta.get("agent") == agent)]
 
 
 @pytest.fixture(scope="module")

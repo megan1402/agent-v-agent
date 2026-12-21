@@ -82,9 +82,6 @@ class RunStore:
     def save_candidate(self, cand: Candidate) -> None:
         atomic_write(self.root / "candidates" / f"{cand.id}.py", cand.code)
 
-    def candidate_path(self, cid: str) -> Path:
-        return self.root / "candidates" / f"{cid}.py"
-
     def save_prompt(self, index: int, stage: str, agent: str, data: dict[str, Any]) -> None:
         atomic_write(self.root / "prompts" / f"{index:03d}_{stage}_{agent}.json", json.dumps(data, indent=1))
 

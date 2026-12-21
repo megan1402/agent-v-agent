@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel
@@ -38,7 +37,6 @@ MAX_REQUEST_CHARS = 20_000
 MAX_CONTEXT_CHARS = 120_000
 MAX_ROUNDS = 3
 JUDGE = "adjudicator"
-FINAL = ("done", "done_with_failures", "failed", "cancelled", "budget_stopped")
 
 
 class AskError(Exception):
@@ -452,6 +450,3 @@ def answer_markdown(s: dict[str, Any]) -> str:
             "Nothing in this answer was executed or tested: it is the models' judgement, cross-examined.", ""]
     return "\n".join(out)
 
-
-def load_ask(root: Path) -> dict[str, Any]:
-    return json.loads((Path(root) / "ask.json").read_text())
